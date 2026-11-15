@@ -25,6 +25,12 @@ export const DEFAULT_DRIVERS_STATS: Record<string, DriverStats> = Object.fromEnt
         companero: p.companero,
         companeroId: p.companeroCodigo,
       },
+      h2h_carrera: {
+        victorias: p.h2hVictorias,
+        derrotas: p.h2hDerrotas,
+        companero: p.companero,
+        companeroId: p.companeroCodigo,
+      },
       veces_q1: p.frecuenciaQ1,
       veces_q2: p.frecuenciaQ2,
       veces_q3: p.frecuenciaQ3,
@@ -71,6 +77,12 @@ export function getDefaultDriverStats(driverId: string): DriverStats {
     posicion_campeonato: 0,
     puntos_campeonato: 0,
     h2h_qualy: {
+      victorias: 0,
+      derrotas: 0,
+      companero: "Compañero",
+      companeroId: "COMP",
+    },
+    h2h_carrera: {
       victorias: 0,
       derrotas: 0,
       companero: "Compañero",

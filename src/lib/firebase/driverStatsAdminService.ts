@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   writeBatch,
   serverTimestamp,
@@ -482,5 +483,206 @@ export async function updateDriverStatsForGrandPrix(
     podiumDrivers: podiumDriverIds,
     dnfDrivers: dnfDriverIds,
     pointsAwarded,
+  };
+}
+
+/**
+ * Datos oficiales y perfil de rookie de Rafael Câmara (#88, Haas F1 Team, Brasil)
+ */
+export const RAFAEL_CAMARA_DATA = {
+  id: "CAM",
+  codigo: "CAM",
+  nombre: "Rafael Câmara",
+  nombreCompleto: "Rafael Câmara",
+  escuderia_id: "HAA",
+  escuderia: "Haas",
+  pais: "Brasil",
+  bandera: "🇧🇷",
+  edad: 21,
+  debut_anio: 2026,
+  debutEnF1: 2026,
+  numero: 88,
+  foto_url:
+    "https://media.formula1.com/image/upload/c_fill,w_440,h_440,g_north/q_auto/d_common:f1:2026:fallback:driver:2026fallbackdriverright.webp/v1740000001/common/f1/2026/haasf1team/rafcam01/2026haasf1teamrafcam01right.png",
+  // Estadísticas de Rookie (1 sola carrera disputada)
+  carreras: 1,
+  carreras_totales: 1,
+  mundiales: 0,
+  titulos_mundiales: 0,
+  campeonatos: 0,
+  victorias: 0,
+  victorias_totales: 0,
+  victorias_anio: 0,
+  victoriasTemp: 0,
+  podios: 0,
+  podios_totales: 0,
+  puntos: 0,
+  puntos_anio: 0,
+  puntos_campeonato: 0,
+  posicion: 20,
+  posicion_campeonato: 20,
+  poles: 0,
+  poles_anio: 0,
+  dnfs_anio: 0,
+  dnfs: 0,
+  veces_q1: 1,
+  veces_q2: 0,
+  veces_q3: 0,
+  frecuenciaQ1: 1,
+  frecuenciaQ2: 0,
+  frecuenciaQ3: 0,
+  h2h_qualy: {
+    victorias: 0,
+    derrotas: 1,
+    companero: "Oliver Bearman",
+    companeroId: "BEA",
+  },
+  h2h_carrera: {
+    victorias: 0,
+    derrotas: 1,
+    companero: "Oliver Bearman",
+    companeroId: "BEA",
+  },
+  ultimas_carreras: [
+    {
+      gpNombre: "Austin",
+      gpBandera: "🇺🇸",
+      posicion: 16 as number | "DNF",
+    },
+  ],
+};
+
+/**
+ * Aplica el reemplazo de Esteban Ocon (OCO) / Ryō Hirakawa (HIR) por Rafael Câmara (CAM) en Firebase.
+ * - Escribe el documento 'CAM' en 'pilotos' y 'drivers_stats'.
+ * - Actualiza a Oliver Bearman (BEA) en ambas colecciones con Rafael Câmara como compañero.
+ * - Elimina los documentos obsoletos 'OCO' e 'HIR' de ambas colecciones.
+ * - Todo dentro de un WriteBatch atómico.
+ */
+export async function aplicarReemplazoRafaelCamara(): Promise<{
+  success: boolean;
+  message: string;
+}> {
+  if (!db) {
+    throw new Error("Base de datos Firestore no inicializada.");
+  }
+
+  // 1. Obtener documento actual de Oliver Bearman en 'drivers_stats' si existe
+  const bearmanStatsRef = doc(db, "drivers_stats", "BEA");
+  const bearmanStatsSnap = await getDoc(bearmanStatsRef);
+  const currentBearmanStats = bearmanStatsSnap.exists()
+    ? (bearmanStatsSnap.data() as DriverStats)
+    : getDefaultDriverStats("BEA");
+
+  // 2. Preparar batch atómico
+  const batch = writeBatch(db);
+
+  // A. Guardar Rafael Câmara en 'pilotos' (Perfil Biográfico)
+  const camPilotoRef = doc(db, "pilotos", "CAM");
+  batch.set(
+    camPilotoRef,
+    {
+      id: "CAM",
+      nombre: RAFAEL_CAMARA_DATA.nombre,
+      escuderia_id: RAFAEL_CAMARA_DATA.escuderia_id,
+      numero: RAFAEL_CAMARA_DATA.numero,
+      pais: RAFAEL_CAMARA_DATA.pais,
+      bandera: RAFAEL_CAMARA_DATA.bandera,
+      edad: RAFAEL_CAMARA_DATA.edad,
+      debut_anio: RAFAEL_CAMARA_DATA.debut_anio,
+      carreras: RAFAEL_CAMARA_DATA.carreras,
+      carreras_totales: RAFAEL_CAMARA_DATA.carreras_totales,
+      mundiales: RAFAEL_CAMARA_DATA.mundiales,
+      titulos_mundiales: RAFAEL_CAMARA_DATA.titulos_mundiales,
+      victorias: RAFAEL_CAMARA_DATA.victorias,
+      victorias_totales: RAFAEL_CAMARA_DATA.victorias_totales,
+      podios: RAFAEL_CAMARA_DATA.podios,
+      podios_totales: RAFAEL_CAMARA_DATA.podios_totales,
+      foto_url: RAFAEL_CAMARA_DATA.foto_url,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  // B. Guardar Rafael Câmara en 'drivers_stats' (Perfil Biográfico y Temporada)
+  const camStatsRef = doc(db, "drivers_stats", "CAM");
+  const camStatsPayload: DriverStats = {
+    driverId: "CAM",
+    carreras: RAFAEL_CAMARA_DATA.carreras,
+    carreras_totales: RAFAEL_CAMARA_DATA.carreras_totales,
+    victorias: RAFAEL_CAMARA_DATA.victorias,
+    victorias_totales: RAFAEL_CAMARA_DATA.victorias_totales,
+    victorias_anio: RAFAEL_CAMARA_DATA.victorias_anio,
+    podios: RAFAEL_CAMARA_DATA.podios,
+    podios_totales: RAFAEL_CAMARA_DATA.podios_totales,
+    posicion_campeonato: RAFAEL_CAMARA_DATA.posicion_campeonato,
+    puntos_campeonato: RAFAEL_CAMARA_DATA.puntos_campeonato,
+    poles_anio: RAFAEL_CAMARA_DATA.poles_anio,
+    dnfs_anio: RAFAEL_CAMARA_DATA.dnfs_anio,
+    veces_q1: RAFAEL_CAMARA_DATA.veces_q1,
+    veces_q2: RAFAEL_CAMARA_DATA.veces_q2,
+    veces_q3: RAFAEL_CAMARA_DATA.veces_q3,
+    h2h_qualy: RAFAEL_CAMARA_DATA.h2h_qualy,
+    h2h_carrera: RAFAEL_CAMARA_DATA.h2h_carrera,
+    ultimas_carreras: RAFAEL_CAMARA_DATA.ultimas_carreras,
+  };
+  batch.set(
+    camStatsRef,
+    {
+      ...camStatsPayload,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  // C. Actualizar Oliver Bearman (BEA) en 'pilotos' y 'drivers_stats'
+  const bearmanPilotoRef = doc(db, "pilotos", "BEA");
+  batch.set(
+    bearmanPilotoRef,
+    {
+      companero: "Rafael Câmara",
+      companeroId: "CAM",
+      companeroCodigo: "CAM",
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  const updatedBearmanStats: DriverStats = {
+    ...currentBearmanStats,
+    h2h_qualy: {
+      victorias: Math.max(1, currentBearmanStats.h2h_qualy?.victorias || 1),
+      derrotas: currentBearmanStats.h2h_qualy?.derrotas || 0,
+      companero: "Rafael Câmara",
+      companeroId: "CAM",
+    },
+    h2h_carrera: {
+      victorias: Math.max(1, currentBearmanStats.h2h_carrera?.victorias || 1),
+      derrotas: currentBearmanStats.h2h_carrera?.derrotas || 0,
+      companero: "Rafael Câmara",
+      companeroId: "CAM",
+    },
+  };
+  batch.set(
+    bearmanStatsRef,
+    {
+      ...updatedBearmanStats,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  // D. Eliminar documentos obsoletos de OCO y HIR
+  batch.delete(doc(db, "pilotos", "OCO"));
+  batch.delete(doc(db, "drivers_stats", "OCO"));
+  batch.delete(doc(db, "pilotos", "HIR"));
+  batch.delete(doc(db, "drivers_stats", "HIR"));
+
+  await batch.commit();
+
+  return {
+    success: true,
+    message:
+      "Reemplazo oficial aplicado con éxito: Rafael Câmara (CAM #88) activo en 'pilotos' y 'drivers_stats', Oliver Bearman (BEA) vinculado como compañero y registros de OCO/HIR eliminados.",
   };
 }

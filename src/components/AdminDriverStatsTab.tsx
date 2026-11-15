@@ -8,6 +8,7 @@ import {
   UpdateDriverStatsResult,
   MAIN_RACE_POINTS_MAP,
   SPRINT_POINTS_MAP,
+  aplicarReemplazoRafaelCamara,
 } from "@/lib/firebase/driverStatsAdminService";
 import {
   normalizeDriverList,
@@ -66,6 +67,32 @@ export const AdminDriverStatsTab: React.FC<AdminDriverStatsTabProps> = ({
   const [summaryResult, setSummaryResult] = useState<UpdateDriverStatsResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [isReplacingDriver, setIsReplacingDriver] = useState<boolean>(false);
+  const [replaceSuccessMsg, setReplaceSuccessMsg] = useState<string | null>(null);
+
+  const handleAplicarReemplazoCamara = async () => {
+    const confirmacion = window.confirm(
+      "¿Deseas aplicar el reemplazo oficial de Rafael Câmara (CAM #88) en Haas F1 Team? Esto actualizará las colecciones 'pilotos' y 'drivers_stats' en Firebase con sus estadísticas de rookie (1 carrera disputada, 0 pts), configurará el duelo H2H con Oliver Bearman (BEA) y eliminará los documentos obsoletos de OCO/HIR."
+    );
+    if (!confirmacion) return;
+
+    try {
+      setIsReplacingDriver(true);
+      setErrorMsg(null);
+      setSuccessMsg(null);
+      setReplaceSuccessMsg(null);
+      const res = await aplicarReemplazoRafaelCamara();
+      setReplaceSuccessMsg(res.message);
+      setSuccessMsg(res.message);
+      await onStatsUpdated();
+      autoPopulateFromOfficialResults();
+    } catch (err: any) {
+      console.error("Error al aplicar reemplazo de Rafael Câmara:", err);
+      setErrorMsg(err.message || "Error al aplicar el reemplazo en Firebase.");
+    } finally {
+      setIsReplacingDriver(false);
+    }
+  };
 
   // Lista estática de los 22 pilotos para fallback
   const allDriverCodes = useMemo(() => {
@@ -444,6 +471,51 @@ export const AdminDriverStatsTab: React.FC<AdminDriverStatsTabProps> = ({
             <span>{successMsg}</span>
           </div>
         )}
+      </div>
+
+      {/* ================================================================= */}
+      {/* ACCIÓN RÁPIDA: REEMPLAZO RAFAEL CÂMARA (HAAS F1 #88)             */}
+      {/* ================================================================= */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#1F1F27] via-[#242430] to-[#1F1F27] border border-[#B6BABD]/40 p-5 sm:p-6 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div className="flex items-start sm:items-center gap-4 min-w-0">
+          <div className="w-12 h-12 rounded-xl bg-[#B6BABD]/20 border border-[#B6BABD]/50 flex items-center justify-center text-2xl shrink-0 shadow-inner">
+            <span>🇧🇷</span>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm sm:text-base font-black text-white">
+                Rafael Câmara #88 • Haas F1 Team
+              </h3>
+              <span className="font-mono text-[10px] font-black uppercase px-2 py-0.5 rounded bg-[#15151E] border border-white/20 text-[#B6BABD]">
+                CAM
+              </span>
+              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                Titular Resto 2026
+              </span>
+            </div>
+            <p className="text-xs text-[#8E8E93] leading-relaxed">
+              Reemplaza a OCO/HIR en Firebase: inicializa perfil biográfico y de rookie (1 carrera disputada, 0 pts, #88), actualiza a Oliver Bearman (BEA) como compañero para el cálculo H2H y activa a Câmara en los selectores de pronósticos.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleAplicarReemplazoCamara}
+          disabled={isReplacingDriver || isProcessing}
+          className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#15151E] hover:bg-[#20202c] border border-amber-500/50 hover:border-amber-400 text-xs font-black uppercase tracking-wider text-amber-300 hover:text-white shadow-[0_0_20px_rgba(245,158,11,0.15)] disabled:opacity-50 transition-all cursor-pointer shrink-0 self-start lg:self-auto"
+        >
+          {isReplacingDriver ? (
+            <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+          ) : (
+            <Sparkles className="w-4 h-4 text-amber-400" />
+          )}
+          <span>
+            {isReplacingDriver
+              ? "Aplicando en Firebase..."
+              : "Aplicar Reemplazo: Rafael Câmara en Firebase"}
+          </span>
+        </button>
       </div>
 
       {/* ================================================================= */}

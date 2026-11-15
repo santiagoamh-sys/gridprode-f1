@@ -40,6 +40,12 @@ export interface DriverStats {
     companero: string;
     companeroId: string;
   };
+  h2h_carrera?: {
+    victorias: number;
+    derrotas: number;
+    companero: string;
+    companeroId: string;
+  };
   veces_q1: number;
   veces_q2: number;
   veces_q3: number;
