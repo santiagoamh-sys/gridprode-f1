@@ -496,6 +496,118 @@ export const brazilTrackConfig: CircuitTrackConfig = {
 };
 
 /**
+ * Trazado vectorial oficial del Las Vegas Strip Circuit (Las Vegas - EE.UU.)
+ * Sentido de giro: Antihorario (counter-clockwise)
+ * Inicia en la recta principal / boxes frente a Harmon Avenue, pasa por la
+ * Curva 1 (horquilla), acelera hacia Koval Lane (C3/4), dobla hacia la MSG Sphere (C5-C8),
+ * recorre Sands Avenue (C9), ingresa con 90° izq. a Las Vegas Boulevard (The Strip - C12),
+ * transita a máxima velocidad por el Strip, frena fuerte en C14 y concluye en la chicana C16/17 hacia la meta.
+ */
+export const LAS_VEGAS_OFFICIAL_PATH =
+  "M44.554 308.699c5.621 2.881 52.896 30.75 61.836 35.774 7.261 4.082 18.085 9.124 31.856 14.165 21.976 8.045 37.495 12.32 56.449 15.126 21.08 3.122 32.091 4.52 44.738 5.282 7.963.48 26.891.171 58.557.96 57.855 1.441 148.06 2.882 150.61 2.882 1.873 0 3.123-.801 3.279-4.322.19-4.316 1.534-7.813 4.216-10.564 2.681-2.75 7.964-8.563 7.964-11.284 0-8.248.702-133.012.937-151.02.148-11.395-2.811-30.251-16.865-41.536-7.364-5.914-39.35-33.613-46.612-40.575-3.316-3.18-9.106-1.364-11.711 2.64-4.685 7.203-4.758 15.367 6.324 27.131 6.559 6.963 12.184 12.623 7.73 23.53-4.216 10.323-13.351 20.648-37.711 20.648-13.743 0-151.305.48-159.745.48-3.747 0-9.135-5.509-9.135-9.364 0-4.162-.234-19.048-.234-31.212 0-13.605-11.009-40.096-35.368-40.096-4.222 0-9.37-1.2-9.135 4.562.331 8.16-5.856 9.844-11.712 7.203-4.23-1.908-8.891-4.78-11.946-6.723-6.075-3.864-10.956 2.726-11.243 12.965-.61 21.762-2.012 52.195-2.576 64.345-1.171 25.21-10.557 39.821-32.09 44.658-24.09 5.41-34.476 14.223-40.025 26.134-4.714 10.12-6.23 20.945-7.742 29.763-1.655 9.648 7.227 7.357 9.354 8.448z";
+
+export const lasVegasTrackConfig: CircuitTrackConfig = {
+  id: "las_vegas_strip_2026",
+  gpId: "gp-las-vegas-2026",
+  name: "Las Vegas Strip Circuit",
+  grandPrix: "GP de Las Vegas • Las Vegas Strip Circuit",
+  viewBox: "-70 10 640 480",
+  direction: "Antihorario",
+  startPoint: { x: 44.6, y: 308.7, angleDeg: 30 },
+  pathD: LAS_VEGAS_OFFICIAL_PATH,
+  apexes: [
+    {
+      id: 1,
+      name: "Curva 1 (Horquilla tras Recta Principal)",
+      x: 450.3,
+      y: 382.5,
+      progress: 0.306,
+      idealTime: 2.67,
+      idealTimeMs: 2670,
+      labelOffsetX: 42,
+      labelOffsetY: 4,
+    },
+    {
+      id: 2,
+      name: "Curva 3 / 4 (Salida hacia Koval Lane)",
+      x: 464.1,
+      y: 346.9,
+      progress: 0.335,
+      idealTime: 3.08,
+      idealTimeMs: 3078,
+      labelOffsetX: 42,
+      labelOffsetY: 4,
+    },
+    {
+      id: 3,
+      name: "Curva 5 (90° Derecha hacia la Esfera)",
+      x: 461.0,
+      y: 182.3,
+      progress: 0.455,
+      idealTime: 4.09,
+      idealTimeMs: 4090,
+      labelOffsetX: 42,
+      labelOffsetY: -6,
+    },
+    {
+      id: 4,
+      name: "Curva 7 / 8 (Chicana lenta tras la Esfera)",
+      x: 390.8,
+      y: 125.0,
+      progress: 0.525,
+      idealTime: 4.83,
+      idealTimeMs: 4825,
+      labelOffsetX: 40,
+      labelOffsetY: -12,
+    },
+    {
+      id: 5,
+      name: "Curva 9 (Curvón Sands Avenue)",
+      x: 360.9,
+      y: 197.5,
+      progress: 0.605,
+      idealTime: 5.77,
+      idealTimeMs: 5770,
+      labelOffsetX: 38,
+      labelOffsetY: 12,
+    },
+    {
+      id: 6,
+      name: "Curva 12 (Entrada 90° Izquierda al Strip)",
+      x: 138.5,
+      y: 128.0,
+      progress: 0.8164,
+      idealTime: 7.98,
+      idealTimeMs: 7977,
+      labelOffsetX: -40,
+      labelOffsetY: -10,
+    },
+    {
+      id: 7,
+      name: "Curva 14 (Frenada Fuerte al final del Strip)",
+      x: 104.7,
+      y: 232.2,
+      progress: 0.912,
+      idealTime: 8.98,
+      idealTimeMs: 8982,
+      labelOffsetX: -42,
+      labelOffsetY: 4,
+    },
+    {
+      id: 8,
+      name: "Curva 16 / 17 (Chicana Rápida hacia Boxes)",
+      x: 45.2,
+      y: 266.2,
+      progress: 0.963,
+      idealTime: 9.53,
+      idealTimeMs: 9528,
+      labelOffsetX: -42,
+      labelOffsetY: 4,
+    },
+  ],
+};
+
+/**
  * Determina dinámicamente el Gran Premio activo del calendario oficial
  * comparando la fecha/hora actual con los horarios de cada fin de semana de carrera.
  */
@@ -522,6 +634,13 @@ export function getCurrentActiveGpId(now: Date = new Date()): string {
  * Diccionario de trazados y coordenadas indexado por ID del circuito / GP
  */
 export const TRACK_COORDINATES: Record<string, CircuitTrackConfig> = {
+  // Las Vegas (Las Vegas Strip Circuit)
+  "gp-las-vegas-2026": lasVegasTrackConfig,
+  "las_vegas_strip_2026": lasVegasTrackConfig,
+  "las-vegas": lasVegasTrackConfig,
+  lasvegas: lasVegasTrackConfig,
+  vegas: lasVegasTrackConfig,
+
   // México (Autódromo Hermanos Rodríguez)
   "gp-mexico-2026": mexicoTrackConfig,
   "mexico_hermanos_rodriguez_2026": mexicoTrackConfig,
@@ -557,6 +676,9 @@ export function getTrackCoordinates(circuitId?: string): CircuitTrackConfig {
   const gpInfo = INITIAL_GRAND_PRIX.find((g) => g.id === targetId);
   if (gpInfo) {
     const text = `${gpInfo.id} ${gpInfo.nombre} ${gpInfo.circuito} ${gpInfo.pais}`.toLowerCase();
+    if (text.includes("vegas") || text.includes("strip")) {
+      return TRACK_COORDINATES["gp-las-vegas-2026"];
+    }
     if (text.includes("mexic") || text.includes("méxic") || text.includes("rodriguez")) {
       return TRACK_COORDINATES["gp-mexico-2026"];
     }
@@ -568,11 +690,11 @@ export function getTrackCoordinates(circuitId?: string): CircuitTrackConfig {
     }
   }
 
-  // Fallback seguro a la carrera activa o México
+  // Fallback seguro a la carrera activa o Las Vegas
   const activeGpId = getCurrentActiveGpId();
   if (activeGpId && TRACK_COORDINATES[activeGpId]) {
     return TRACK_COORDINATES[activeGpId];
   }
 
-  return TRACK_COORDINATES["gp-mexico-2026"] || mexicoTrackConfig;
+  return TRACK_COORDINATES["gp-las-vegas-2026"] || lasVegasTrackConfig;
 }

@@ -429,13 +429,22 @@ function VueltaRapidaContent() {
         return fallbackUserEntry ? [fallbackUserEntry] : [];
       }
       try {
-        const colRef = collection(
+        let colRef = collection(
           db,
           "vuelta_rapida_semanal",
           semanaGpId,
           "participantes"
         );
-        const snap = await getDocs(colRef);
+        let snap = await getDocs(colRef);
+        if (snap.empty) {
+          colRef = collection(
+            db,
+            "leaderboard_vuelta_semanal",
+            semanaGpId,
+            "participantes"
+          );
+          snap = await getDocs(colRef);
+        }
         const entries: LeaderboardEntry[] = [];
         snap.forEach((docSnap) => {
           const data = docSnap.data();
@@ -498,9 +507,8 @@ function VueltaRapidaContent() {
 
   // 1. Verificar día de la semana (Lunes a Jueves), intentos semanales (5 máx.) y medallas en Firestore
   useEffect(() => {
-    const now = new Date();
-    const dayOfWeek = now.getDay(); // 0 = Dom, 1 = Lun, 2 = Mar, 3 = Mié, 4 = Jue, 5 = Vie, 6 = Sáb
-    const validDay = dayOfWeek >= 1 && dayOfWeek <= 4;
+    // Desbloqueo inmediato para Las Vegas Strip Circuit (sin esperar al lunes)
+    const validDay = true;
     setIsDayAllowed(validDay);
 
     if (!validDay) {
@@ -841,6 +849,13 @@ function VueltaRapidaContent() {
             "participantes",
             user.uid
           );
+          const dedicatedLeaderboardRef = doc(
+            db,
+            "leaderboard_vuelta_semanal",
+            SEMANA_GP_ID,
+            "participantes",
+            user.uid
+          );
 
           const recordPayload = {
             userId: user.uid,
@@ -857,6 +872,7 @@ function VueltaRapidaContent() {
           await Promise.all([
             setDoc(userRecordRef, recordPayload, { merge: true }),
             setDoc(leaderboardParticipantRef, recordPayload, { merge: true }),
+            setDoc(dedicatedLeaderboardRef, recordPayload, { merge: true }),
           ]);
         }
 

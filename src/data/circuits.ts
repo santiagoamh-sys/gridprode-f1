@@ -4,6 +4,7 @@ import {
   mexicoTrackConfig,
   austinTrackConfig,
   brazilTrackConfig,
+  lasVegasTrackConfig,
   type ApexCoordinate,
   type CircuitTrackConfig,
 } from "@/utils/trackCoordinates";
@@ -29,9 +30,14 @@ export const mexicoCircuit: CircuitConfig = mexicoTrackConfig;
  */
 export const brazilCircuit: CircuitConfig = brazilTrackConfig;
 
+/**
+ * Silueta vectorial oficial del Las Vegas Strip Circuit (Las Vegas)
+ * Sentido: Antihorario
+ */
+export const lasVegasCircuit: CircuitConfig = lasVegasTrackConfig;
 
 // Compatibilidad retroactiva
-export const currentCircuit: CircuitConfig = austinCircuit;
+export const currentCircuit: CircuitConfig = lasVegasCircuit;
 
 /**
  * Mapeo de configuraciones vectoriales de circuitos por ID de Gran Premio.
@@ -41,6 +47,7 @@ export const CIRCUITS_BY_GP: Record<string, CircuitConfig> = {
   "gp-usa-2026": austinCircuit,
   "gp-mexico-2026": mexicoCircuit,
   "gp-brasil-2026": brazilCircuit,
+  "gp-las-vegas-2026": lasVegasCircuit,
 };
 
 /**
