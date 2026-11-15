@@ -272,6 +272,13 @@ function VueltaRapidaContent() {
   const isAdmin =
     profile?.role === "Administrador" || isEmailInInitialAdmins(user?.email);
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
+  const [editedStartPoint, setEditedStartPoint] = useState<{
+    x: number;
+    y: number;
+    angleDeg: number;
+    progress: number;
+  } | null>(null);
+  const [editStep, setEditStep] = useState<"start" | "apexes">("start");
   const [editedApexes, setEditedApexes] = useState<ApexCoordinate[]>([]);
   const [hoverPoint, setHoverPoint] = useState<{
     x: number;
@@ -281,6 +288,18 @@ function VueltaRapidaContent() {
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
   const svgCanvasRef = useRef<SVGSVGElement | null>(null);
+
+  const activeStartPoint = useMemo(() => {
+    if (isEditMode && editedStartPoint) {
+      return editedStartPoint;
+    }
+    return {
+      ...carreraActiva.startPoint,
+      progress: carreraActiva.startPoint.progress ?? 0,
+    };
+  }, [isEditMode, editedStartPoint, carreraActiva.startPoint]);
+
+  const activeStartProgress = activeStartPoint.progress ?? 0;
 
   // Referencias DOM directas para animación a 120fps con 0ms de delay de arranque
   const trackPathRef = useRef<SVGPathElement | null>(null);
@@ -294,10 +313,13 @@ function VueltaRapidaContent() {
   // Waypoints precalculados para la física de velocidad variable (Largada -> 8 APEX -> Meta)
   const waypointsRef = useRef<TelemetryWaypoint[]>([
     { timeMs: 0, progress: 0 },
-    ...currentApexes.map((ap) => ({
-      timeMs: ap.idealTimeMs,
-      progress: ap.progress,
-    })),
+    ...currentApexes.map((ap) => {
+      const lapProg = (((ap.progress - activeStartProgress) % 1) + 1) % 1;
+      return {
+        timeMs: ap.idealTimeMs,
+        progress: lapProg === 0 ? 1 : lapProg,
+      };
+    }),
     { timeMs: LAP_DURATION_MS, progress: 1 },
   ]);
 
@@ -337,13 +359,16 @@ function VueltaRapidaContent() {
   // Se ejecuta reactivamente ante cualquier cambio en 'carreraActiva' (y al montarse el nodo SVG).
   // Calcula el perfil de curvatura de la pista y sincroniza los waypoints de telemetría directamente desde currentApexes.
   useEffect(() => {
-    // Sincronizar waypoints de telemetría directamente desde currentApexes (sin cachés intermedias)
+    // Sincronizar waypoints de telemetría directamente desde currentApexes (relativos a activeStartProgress)
     waypointsRef.current = [
       { timeMs: 0, progress: 0 },
-      ...currentApexes.map((ap) => ({
-        timeMs: ap.idealTimeMs,
-        progress: ap.progress,
-      })),
+      ...currentApexes.map((ap) => {
+        const lapProg = (((ap.progress - activeStartProgress) % 1) + 1) % 1;
+        return {
+          timeMs: ap.idealTimeMs,
+          progress: lapProg === 0 ? 1 : lapProg,
+        };
+      }),
       { timeMs: LAP_DURATION_MS, progress: 1 },
     ];
 
@@ -354,8 +379,13 @@ function VueltaRapidaContent() {
         totalPathLengthRef.current = totalLen;
 
         if (totalLen > 0) {
-          // Evaluación dinámica de curvatura del SVG (Independiente de los APEX):
-          const profile = computeCurvatureSpeedProfile(pathEl, LAP_DURATION_MS, 600);
+          // Evaluación dinámica de curvatura del SVG comenzando en activeStartProgress:
+          const profile = computeCurvatureSpeedProfile(
+            pathEl,
+            LAP_DURATION_MS,
+            600,
+            activeStartProgress
+          );
           curvatureProfileRef.current = profile;
         }
       } catch (err) {
@@ -367,7 +397,7 @@ function VueltaRapidaContent() {
     }
 
     // Reposicionar móvil en la largada oficial y resetear estado de vuelta limpia
-    setDotDomPosition(carreraActiva.startPoint.x, carreraActiva.startPoint.y);
+    setDotDomPosition(activeStartPoint.x, activeStartPoint.y);
     isRunningRef.current = false;
     hasFinishedLapRef.current = false;
     if (rafIdRef.current !== null) {
@@ -389,8 +419,9 @@ function VueltaRapidaContent() {
     pathNodeReady,
     setDotDomPosition,
     currentApexes,
-    carreraActiva.startPoint.x,
-    carreraActiva.startPoint.y,
+    activeStartProgress,
+    activeStartPoint.x,
+    activeStartPoint.y,
   ]);
 
   // Calcular desglose de puntos y aciertos en tiempo real desde apexResults
@@ -976,10 +1007,11 @@ function VueltaRapidaContent() {
 
       if (currentPath && totalLen > 0) {
         const profile = curvatureProfileRef.current;
-        const variableProgress = profile
+        const variableLapProgress = profile
           ? getProgressFromTime(profile, clampedElapsed)
           : computeF1VariableProgress(clampedElapsed, waypointsRef.current);
-        const pt = currentPath.getPointAtLength(variableProgress * totalLen);
+        const svgProgress = (activeStartProgress + variableLapProgress) % 1.0;
+        const pt = currentPath.getPointAtLength(svgProgress * totalLen);
         setDotDomPosition(pt.x, pt.y);
       }
 
@@ -1008,7 +1040,7 @@ function VueltaRapidaContent() {
 
     // Ejecutar el primer paso de inmediato (0ms de espera)
     tick(startTimestamp);
-  }, [setDotDomPosition, currentCircuit, currentApexes]);
+  }, [setDotDomPosition, currentCircuit, currentApexes, activeStartProgress]);
 
   // Limpiar animación al desmontar el componente
   useEffect(() => {
@@ -1033,12 +1065,12 @@ function VueltaRapidaContent() {
     setHasStarted(true);
 
     setDotDomPosition(
-      currentCircuit.startPoint.x,
-      currentCircuit.startPoint.y
+      activeStartPoint.x,
+      activeStartPoint.y
     );
 
     startImmediateLoop();
-  }, [weeklyAttempts, setDotDomPosition, startImmediateLoop, currentCircuit]);
+  }, [weeklyAttempts, setDotDomPosition, startImmediateLoop, activeStartPoint.x, activeStartPoint.y]);
 
   // Acción "¡DOBLAR!" con Dificultad Extrema (Hitbox milimétrica: 25ms / 50ms / 100ms)
   const handleTurnAction = useCallback(() => {
@@ -1105,13 +1137,13 @@ function VueltaRapidaContent() {
     setHasStarted(false);
     setIsFinished(false);
     setDotDomPosition(
-      currentCircuit.startPoint.x,
-      currentCircuit.startPoint.y
+      activeStartPoint.x,
+      activeStartPoint.y
     );
     if (timerDisplayRef.current) {
       timerDisplayRef.current.textContent = "0.00s / 10.00s";
     }
-  }, [weeklyAttempts, setDotDomPosition, currentCircuit]);
+  }, [weeklyAttempts, setDotDomPosition, activeStartPoint.x, activeStartPoint.y]);
 
   // Próximo APEX pendiente para resaltarlo en pista
   const nextPendingApex = React.useMemo(() => {
@@ -1119,28 +1151,37 @@ function VueltaRapidaContent() {
   }, [apexResults, currentApexes]);
 
   // =========================================================================
-  // MODO EDICIÓN VISUAL DE APEX (HERRAMIENTA EXCLUSIVA PARA ADMINISTRADORES)
+  // MODO EDICIÓN VISUAL DE APEX Y LARGADA/META (HERRAMIENTA EXCLUSIVA ADMIN)
   // =========================================================================
   const handleUndoApex = useCallback(() => {
-    setEditedApexes((prev) => prev.slice(0, -1));
-  }, []);
+    if (editedApexes.length > 0) {
+      setEditedApexes((prev) => prev.slice(0, -1));
+    } else if (editedStartPoint) {
+      setEditedStartPoint(null);
+      setEditStep("start");
+    }
+  }, [editedApexes.length, editedStartPoint]);
 
   const handleResetApexes = useCallback(() => {
     setEditedApexes([]);
+    setEditedStartPoint(null);
+    setEditStep("start");
     setHoverPoint(null);
   }, []);
 
   const handleLoadCurrentApexes = useCallback(() => {
+    const currentStart = {
+      ...carreraActiva.startPoint,
+      progress: carreraActiva.startPoint.progress ?? 0,
+    };
+    setEditedStartPoint(currentStart);
     setEditedApexes([...currentApexes]);
-  }, [currentApexes]);
+    setEditStep("apexes");
+  }, [currentApexes, carreraActiva.startPoint]);
 
   const handleSvgClick = useCallback(
     (e: React.MouseEvent<SVGSVGElement>) => {
       if (!isEditMode || !svgCanvasRef.current || !trackPathRef.current) return;
-      if (editedApexes.length >= 8) {
-        setShowExportModal(true);
-        return;
-      }
 
       const svgEl = svgCanvasRef.current;
       const pathEl = trackPathRef.current;
@@ -1198,10 +1239,84 @@ function VueltaRapidaContent() {
       const calculatedY = Math.round(finalPoint.y * 10) / 10;
       const roundedProgress = Math.round(bestP * 10000) / 10000;
 
+      // Calcular ángulo tangente perpendicular al sentido de la pista
+      const delta = Math.max(0.5, Math.min(2.5, totalLen * 0.002));
+      const s = roundedProgress * totalLen;
+      const sPrev = (s - delta + totalLen) % totalLen;
+      const sNext = (s + delta) % totalLen;
+      const ptPrev = pathEl.getPointAtLength(sPrev);
+      const ptNext = pathEl.getPointAtLength(sNext);
+      const calculatedAngle = Math.round(
+        Math.atan2(ptNext.y - ptPrev.y, ptNext.x - ptPrev.x) * (180 / Math.PI)
+      );
+
+      // CASO A: FIJAR LÍNEA DE LARGADA / META
+      if (editStep === "start") {
+        const newStartPoint = {
+          x: calculatedX,
+          y: calculatedY,
+          angleDeg: calculatedAngle,
+          progress: roundedProgress,
+        };
+        setEditedStartPoint(newStartPoint);
+
+        // Recalcular perfil físico comenzando exactamente en esta nueva largada
+        const profile = computeCurvatureSpeedProfile(
+          pathEl,
+          LAP_DURATION_MS,
+          600,
+          roundedProgress
+        );
+        curvatureProfileRef.current = profile;
+
+        // Si ya hay APEXes colocados, recalcular sus idealTimeMs respecto a la nueva largada
+        if (editedApexes.length > 0) {
+          setEditedApexes((prev) =>
+            prev.map((ap) => {
+              const lapProg = (((ap.progress - roundedProgress) % 1) + 1) % 1;
+              const normalizedLapProg = lapProg === 0 ? 1 : lapProg;
+              const idealTimeMs = Math.round(
+                getTimeFromProgress(profile, normalizedLapProg)
+              );
+              const idealTime = Math.round((idealTimeMs / 1000) * 100) / 100;
+              return {
+                ...ap,
+                idealTime,
+                idealTimeMs,
+              };
+            })
+          );
+        }
+
+        // Posicionar el punto en la nueva largada
+        setDotDomPosition(calculatedX, calculatedY);
+
+        // Pasar automáticamente al paso 2 de colocación de APEXes
+        setEditStep("apexes");
+        return;
+      }
+
+      // CASO B: FIJAR PUNTOS DE APEX (1 AL 8)
+      if (editedApexes.length >= 8) {
+        setShowExportModal(true);
+        return;
+      }
+
+      const currentStartProg = editedStartPoint?.progress ?? activeStartProgress;
       const profile =
         curvatureProfileRef.current ||
-        computeCurvatureSpeedProfile(pathEl, LAP_DURATION_MS, 600);
-      const idealTimeMs = Math.round(getTimeFromProgress(profile, bestP));
+        computeCurvatureSpeedProfile(
+          pathEl,
+          LAP_DURATION_MS,
+          600,
+          currentStartProg
+        );
+
+      const lapProg = (((roundedProgress - currentStartProg) % 1) + 1) % 1;
+      const normalizedLapProg = lapProg === 0 ? 1 : lapProg;
+      const idealTimeMs = Math.round(
+        getTimeFromProgress(profile, normalizedLapProg)
+      );
       const idealTime = Math.round((idealTimeMs / 1000) * 100) / 100;
 
       const newId = editedApexes.length + 1;
@@ -1228,7 +1343,15 @@ function VueltaRapidaContent() {
         setShowExportModal(true);
       }
     },
-    [isEditMode, editedApexes, currentCircuit]
+    [
+      isEditMode,
+      editStep,
+      editedApexes,
+      editedStartPoint,
+      activeStartProgress,
+      currentCircuit,
+      setDotDomPosition,
+    ]
   );
 
   const handleSvgPointerMove = useCallback(
@@ -1278,6 +1401,7 @@ function VueltaRapidaContent() {
   );
 
   const formattedApexesCode = useMemo(() => {
+    const startToExport = editedStartPoint || activeStartPoint;
     const listToExport =
       editedApexes.length > 0 ? editedApexes : currentApexes;
     const lines = listToExport.map((ap) => {
@@ -1294,8 +1418,16 @@ function VueltaRapidaContent() {
     },`;
     });
 
-    return `  apexes: [\n${lines.join("\n")}\n  ],`;
-  }, [editedApexes, currentApexes]);
+    return `  startPoint: {
+    x: ${startToExport.x},
+    y: ${startToExport.y},
+    angleDeg: ${startToExport.angleDeg},
+    progress: ${startToExport.progress ?? 0},
+  },
+  apexes: [
+${lines.join("\n")}
+  ],`;
+  }, [editedStartPoint, activeStartPoint, editedApexes, currentApexes]);
 
   const handleCopyCode = useCallback(async () => {
     try {
@@ -1915,7 +2047,7 @@ function VueltaRapidaContent() {
                 <div className="absolute -top-24 left-1/3 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
                 <div className="absolute -bottom-24 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
 
-                {/* Barra de Controles de Edición APEX (Solo Admin cuando isEditMode = true) */}
+                {/* Barra de Controles de Edición de Circuito (Solo Admin cuando isEditMode = true) */}
                 {isEditMode ? (
                   <div className="relative z-20 mb-2 p-2.5 sm:p-3 rounded-2xl bg-amber-500/15 border border-amber-400/50 backdrop-blur-md flex flex-wrap items-center justify-between gap-2.5 shadow-xl">
                     <div className="flex items-center gap-2">
@@ -1926,27 +2058,59 @@ function VueltaRapidaContent() {
                       <div>
                         <div className="flex items-center gap-1.5">
                           <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">
-                            Modo Edición APEX
+                            Modo Edición Circuito
                           </span>
                           <span className="px-1.5 py-0.2 rounded bg-black/40 text-[10px] font-mono font-bold text-white">
-                            {editedApexes.length}/8 puntos
+                            {editStep === "start"
+                              ? "Paso 1: Largada / Meta"
+                              : `Paso 2: APEX (${editedApexes.length}/8)`}
                           </span>
                         </div>
                         <p className="text-[10px] text-amber-100/80">
-                          {editedApexes.length < 8
-                            ? `Haz click sobre la pista para fijar el APEX ${editedApexes.length + 1} de 8`
+                          {editStep === "start"
+                            ? "Haz clic sobre la pista para fijar la LARGADA / META (posición, ángulo y startProgress)"
+                            : editedApexes.length < 8
+                            ? `Haz clic sobre la pista para fijar el APEX ${editedApexes.length + 1} de 8`
                             : "¡Los 8 APEX están fijados! Revisa o exporta el código."}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {/* Selector de Paso */}
+                      <div className="inline-flex rounded-lg bg-black/40 p-0.5 border border-white/10">
+                        <button
+                          type="button"
+                          onClick={() => setEditStep("start")}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-all cursor-pointer ${
+                            editStep === "start"
+                              ? "bg-amber-400 text-black shadow"
+                              : "text-amber-200/80 hover:text-white"
+                          }`}
+                          title="Fijar Línea de Largada / Meta"
+                        >
+                          🏁 1. Largada
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditStep("apexes")}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-black transition-all cursor-pointer ${
+                            editStep === "apexes"
+                              ? "bg-cyan-500 text-white shadow"
+                              : "text-cyan-200/80 hover:text-white"
+                          }`}
+                          title="Fijar los 8 APEX"
+                        >
+                          🎯 2. APEX ({editedApexes.length}/8)
+                        </button>
+                      </div>
+
                       <button
                         type="button"
                         onClick={handleUndoApex}
-                        disabled={editedApexes.length === 0}
+                        disabled={editedApexes.length === 0 && !editedStartPoint}
                         className="px-2.5 py-1 rounded-lg bg-[#1F1F27] border border-white/10 hover:border-white/20 disabled:opacity-40 text-xs font-bold text-[#D0D0D2] inline-flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed"
-                        title="Deshacer el último APEX colocado"
+                        title="Deshacer el último punto colocado"
                       >
                         <Undo2 className="w-3.5 h-3.5" />
                         <span className="hidden sm:inline">Deshacer</span>
@@ -1955,9 +2119,9 @@ function VueltaRapidaContent() {
                       <button
                         type="button"
                         onClick={handleResetApexes}
-                        disabled={editedApexes.length === 0}
+                        disabled={editedApexes.length === 0 && !editedStartPoint}
                         className="px-2.5 py-1 rounded-lg bg-[#1F1F27] border border-white/10 hover:border-red-500/40 text-xs font-bold text-red-300 disabled:opacity-40 inline-flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed"
-                        title="Borrar todos los puntos colocados"
+                        title="Borrar largada y puntos colocados"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span className="hidden sm:inline">Reiniciar</span>
@@ -1967,7 +2131,7 @@ function VueltaRapidaContent() {
                         type="button"
                         onClick={handleLoadCurrentApexes}
                         className="px-2.5 py-1 rounded-lg bg-[#1F1F27] border border-white/10 hover:border-cyan-500/40 text-xs font-bold text-cyan-300 inline-flex items-center gap-1 transition-all cursor-pointer"
-                        title="Cargar los 8 puntos actuales del circuito para editarlos"
+                        title="Cargar la configuración actual del circuito para editarla"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span className="hidden sm:inline">Cargar Actuales</span>
@@ -2091,8 +2255,21 @@ function VueltaRapidaContent() {
 
                     {/* Línea de Largada / Meta sobre la recta principal del circuito activo */}
                     <g
-                      transform={`translate(${currentCircuit.startPoint.x}, ${currentCircuit.startPoint.y}) rotate(${currentCircuit.startPoint.angleDeg})`}
+                      transform={`translate(${activeStartPoint.x}, ${activeStartPoint.y}) rotate(${activeStartPoint.angleDeg})`}
                     >
+                      {/* En modo edición, aro indicador alrededor de la largada */}
+                      {isEditMode && (
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r="14"
+                          fill="none"
+                          stroke={editStep === "start" ? "#F59E0B" : "#FFFFFF"}
+                          strokeWidth="1.5"
+                          strokeDasharray="3 3"
+                          opacity="0.8"
+                        />
+                      )}
                       <rect
                         x="-2.5"
                         y="-10"
@@ -2112,17 +2289,31 @@ function VueltaRapidaContent() {
                         strokeDasharray="3 3"
                       />
                     </g>
-                    <text
-                      x={currentCircuit.startPoint.x - 12}
-                      y={currentCircuit.startPoint.y + 22}
-                      fill="#9CA3AF"
-                      fontSize="8.5"
-                      fontWeight="800"
-                      textAnchor="middle"
-                      className="uppercase tracking-widest font-mono"
-                    >
-                      LARGADA / META
-                    </text>
+                    <g transform={`translate(${activeStartPoint.x}, ${activeStartPoint.y + 20})`}>
+                      <rect
+                        x="-38"
+                        y="-7"
+                        width="76"
+                        height="14"
+                        rx="3"
+                        fill="rgba(15, 23, 42, 0.85)"
+                        stroke="rgba(255, 255, 255, 0.2)"
+                        strokeWidth="0.8"
+                      />
+                      <text
+                        x="0"
+                        y="3"
+                        fill="#E2E8F0"
+                        fontSize="7.5"
+                        fontWeight="800"
+                        textAnchor="middle"
+                        className="uppercase tracking-wider font-mono"
+                      >
+                        {isEditMode
+                          ? `🏁 LARGADA (${activeStartPoint.progress ?? 0})`
+                          : "LARGADA / META"}
+                      </text>
+                    </g>
 
                     {/* Indicadores de APEX (Modo Edición vs Modo Normal) */}
                     {isEditMode ? (
@@ -2203,44 +2394,46 @@ function VueltaRapidaContent() {
                         })}
 
                         {/* Previsualización fantasma al pasar el mouse sobre la pista */}
-                        {hoverPoint && editedApexes.length < 8 && (
+                        {hoverPoint && (editStep === "start" || editedApexes.length < 8) && (
                           <g className="pointer-events-none">
                             <circle
                               cx={hoverPoint.x}
                               cy={hoverPoint.y}
-                              r="8"
-                              fill="rgba(245, 158, 11, 0.3)"
-                              stroke="#F59E0B"
+                              r={editStep === "start" ? 10 : 8}
+                              fill={editStep === "start" ? "rgba(255, 255, 255, 0.25)" : "rgba(245, 158, 11, 0.3)"}
+                              stroke={editStep === "start" ? "#FFFFFF" : "#F59E0B"}
                               strokeWidth="2"
-                              strokeDasharray="3 3"
+                              strokeDasharray={editStep === "start" ? "4 3" : "3 3"}
                             />
                             <circle
                               cx={hoverPoint.x}
                               cy={hoverPoint.y}
-                              r="2.5"
-                              fill="#FEF08A"
+                              r={editStep === "start" ? 3.5 : 2.5}
+                              fill={editStep === "start" ? "#FFFFFF" : "#FEF08A"}
                             />
                             <g transform={`translate(${hoverPoint.x}, ${hoverPoint.y - 18})`}>
                               <rect
-                                x="-32"
+                                x={editStep === "start" ? -48 : -32}
                                 y="-8.5"
-                                width="64"
+                                width={editStep === "start" ? 96 : 64}
                                 height="17"
                                 rx="4"
                                 fill="rgba(30, 27, 75, 0.95)"
-                                stroke="#F59E0B"
+                                stroke={editStep === "start" ? "#FFFFFF" : "#F59E0B"}
                                 strokeWidth="1"
                               />
                               <text
                                 x="0"
                                 y="3"
-                                fill="#FDE68A"
+                                fill={editStep === "start" ? "#FFFFFF" : "#FDE68A"}
                                 fontSize="7.5"
                                 fontWeight="800"
                                 textAnchor="middle"
                                 className="font-mono uppercase tracking-wider"
                               >
-                                APEX {editedApexes.length + 1} • p:{hoverPoint.progress}
+                                {editStep === "start"
+                                  ? `🏁 LARGADA • p:${hoverPoint.progress}`
+                                  : `APEX ${editedApexes.length + 1} • p:${hoverPoint.progress}`}
                               </text>
                             </g>
                           </g>
@@ -2352,16 +2545,16 @@ function VueltaRapidaContent() {
                     <g>
                       <circle
                         ref={dotGlowRef}
-                        cx={currentCircuit.startPoint.x}
-                        cy={currentCircuit.startPoint.y}
+                        cx={activeStartPoint.x}
+                        cy={activeStartPoint.y}
                         r="5.5"
                         fill="rgba(34, 211, 238, 0.45)"
                         filter="url(#dot-led-glow)"
                       />
                       <circle
                         ref={dotCoreRef}
-                        cx={currentCircuit.startPoint.x}
-                        cy={currentCircuit.startPoint.y}
+                        cx={activeStartPoint.x}
+                        cy={activeStartPoint.y}
                         r="3.5"
                         fill="#FFFFFF"
                         stroke="#22D3EE"
@@ -2677,10 +2870,14 @@ function VueltaRapidaContent() {
                   <span>Código Generado • {carreraActiva.name}</span>
                 </div>
                 <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                  Configuración de APEX Calibrada ({editedApexes.length}/8 puntos)
+                  Configuración Calibrada (Largada + {editedApexes.length}/8 APEX)
                 </h2>
                 <p className="text-xs text-[#8E8E93] leading-relaxed">
-                  Copia este bloque y reemplaza el array{" "}
+                  Copia este bloque y reemplaza las propiedades{" "}
+                  <code className="text-cyan-300 bg-black/40 px-1.5 py-0.5 rounded font-mono">
+                    startPoint
+                  </code>{" "}
+                  y{" "}
                   <code className="text-cyan-300 bg-black/40 px-1.5 py-0.5 rounded font-mono">
                     apexes
                   </code>{" "}

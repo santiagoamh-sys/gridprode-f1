@@ -25,7 +25,7 @@ export interface CircuitTrackConfig {
   grandPrix: string;
   viewBox: string;
   direction: "Horario" | "Antihorario";
-  startPoint: { x: number; y: number; angleDeg: number };
+  startPoint: { x: number; y: number; angleDeg: number; progress?: number };
   pathD: string;
   apexes: ApexCoordinate[];
 }
@@ -513,7 +513,7 @@ export const lasVegasTrackConfig: CircuitTrackConfig = {
   grandPrix: "GP de Las Vegas • Las Vegas Strip Circuit",
   viewBox: "-70 10 640 480",
   direction: "Antihorario",
-  startPoint: { x: 44.6, y: 308.7, angleDeg: 30 },
+  startPoint: { x: 44.6, y: 308.7, angleDeg: 30, progress: 0.0 },
   pathD: LAS_VEGAS_OFFICIAL_PATH,
   apexes: [
     {

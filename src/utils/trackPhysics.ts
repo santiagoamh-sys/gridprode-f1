@@ -40,7 +40,8 @@ export function angleDiff(targetAngle: number, sourceAngle: number): number {
 export function computeCurvatureSpeedProfile(
   pathEl: SVGPathElement,
   lapDurationMs: number = 10000,
-  sampleCount: number = 600
+  sampleCount: number = 600,
+  startProgress: number = 0
 ): CurvatureSpeedProfile {
   const totalLength = pathEl.getTotalLength();
   if (!totalLength || totalLength <= 0) {
@@ -148,21 +149,24 @@ export function computeCurvatureSpeedProfile(
     }
   }
 
-  // 6. Integración numérica del tiempo a lo largo del circuito
+  // 6. Integración numérica del tiempo a lo largo del circuito comenzando en startProgress
   const timeMsArray: number[] = new Array(N + 1);
   const progressArray: number[] = new Array(N + 1);
   const speedsResult: number[] = new Array(N + 1);
   const curvaturesResult: number[] = new Array(N + 1);
 
+  const startIdx = Math.round((((startProgress % 1) + 1) % 1) * N) % N;
+
   timeMsArray[0] = 0;
   progressArray[0] = 0;
-  speedsResult[0] = speeds[0];
-  curvaturesResult[0] = smoothCurvatures[0];
+  speedsResult[0] = speeds[startIdx];
+  curvaturesResult[0] = smoothCurvatures[startIdx];
 
   let rawTotalTime = 0;
   for (let i = 0; i < N; i++) {
-    const nextIdx = (i + 1) % N;
-    const avgSpeed = (speeds[i] + speeds[nextIdx]) / 2;
+    const currIdx = (startIdx + i) % N;
+    const nextIdx = (startIdx + i + 1) % N;
+    const avgSpeed = (speeds[currIdx] + speeds[nextIdx]) / 2;
     const dt = dsNorm / Math.max(0.05, avgSpeed);
     rawTotalTime += dt;
 
