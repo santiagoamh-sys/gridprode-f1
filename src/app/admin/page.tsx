@@ -26,7 +26,6 @@ import {
   normalizeDriverList,
   normalizeDnfCount,
 } from "@/lib/scoringEngine";
-import { cargarPrediccionManualLasVegas } from "@/lib/firebase/manualPredictionService";
 import {
   ShieldAlert,
   Lock,
@@ -227,61 +226,6 @@ function AdminPanelContent({
       });
     } finally {
       setIsReactivatingTrivia(false);
-    }
-  };
-
-  // =========================================================================
-  // CARGA MANUAL DE PREDICCIÓN (LAS VEGAS • 5wiTxzUN1abFD8nOKri7da0TiSR2)
-  // =========================================================================
-  const [isSavingManualPred, setIsSavingManualPred] = useState(false);
-  const [manualPredSuccess, setManualPredSuccess] = useState<string | null>(null);
-
-  const handleCargarPrediccionManualLasVegas = async () => {
-    try {
-      setIsSavingManualPred(true);
-      setErrorMsg(null);
-
-      const res = await cargarPrediccionManualLasVegas();
-
-      setManualPredSuccess(res.message);
-
-      setToast({
-        show: true,
-        type: "success",
-        title: "¡Predicción Manual Guardada!",
-        message: `El documento ${res.docId} fue guardado correctamente en Firestore (Usuario: ${res.userDisplayName}, Hamilton: ${res.hamiltonDriverId}).`,
-      });
-
-      if (typeof window !== "undefined") {
-        window.alert(
-          `✅ ¡Predicción Manual Guardada con Éxito en Firestore!\n\n` +
-          `• Documento: ${res.docId}\n` +
-          `• Colección: predicciones\n` +
-          `• Usuario: ${res.userDisplayName} (5wiTxzUN1abFD8nOKri7da0TiSR2)\n` +
-          `• Gran Premio: gp-las-vegas-2026\n` +
-          `• Driver ID Hamilton en Q3: ${res.hamiltonDriverId}\n` +
-          `• Q1: ALB, CAM, PER, ALO, STR, BOT\n` +
-          `• Q2: LIN, PIA, SAI, HUL, BEA, BOR\n` +
-          `• Q3: RUS, ANT, NOR, LEC, VER, ${res.hamiltonDriverId}, LAW, COL, GAS, HAD\n` +
-          `• Podio Carrera: P1 RUS, P2 NOR, P3 ANT\n` +
-          `• Escudería Ganadora: MER\n` +
-          `• DNF: 4 | Posición Colapinto: 22 | DOTD: SAI`
-        );
-      }
-    } catch (err: any) {
-      console.error("Error al cargar predicción manual:", err);
-      setErrorMsg(err.message || "Error al cargar la predicción manual en Firestore.");
-      setToast({
-        show: true,
-        type: "error",
-        title: "Error al Cargar Predicción",
-        message: err.message || "No se pudo guardar la predicción en Firestore.",
-      });
-      if (typeof window !== "undefined") {
-        window.alert(`❌ Error al guardar en Firestore:\n${err.message}`);
-      }
-    } finally {
-      setIsSavingManualPred(false);
     }
   };
 
@@ -695,20 +639,6 @@ function AdminPanelContent({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Botón Temporal de Ejecución Única: Carga Predicción Manual Las Vegas */}
-            <button
-              type="button"
-              onClick={handleCargarPrediccionManualLasVegas}
-              disabled={isSavingManualPred || isSavingAndCalculating}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white disabled:opacity-50 transition-all cursor-pointer shadow-md"
-              title="Cargar pronóstico enviado por WhatsApp para Las Vegas de 5wiTxzUN1abFD8nOKri7da0TiSR2"
-            >
-              {isSavingManualPred ? (
-                <Loader2 className="w-4 h-4 animate-spin text-white" />
-              ) : null}
-              <span>📥 Cargar Predicción Manual Las Vegas (5wiTxzUN...)</span>
-            </button>
-
             {/* Botón de Sincronización API */}
             <button
               type="button"
@@ -788,53 +718,6 @@ function AdminPanelContent({
             </button>
           </div>
         )}
-      </div>
-
-      {/* ================================================================= */}
-      {/* SECCIÓN TEMPORAL: CARGA MANUAL DE PREDICCIÓN (LAS VEGAS)          */}
-      {/* ================================================================= */}
-      <div className="rounded-2xl bg-[#1F1F27] border border-blue-500/40 p-4 sm:p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-blue-400 animate-pulse" />
-            <span className="text-[11px] font-black uppercase tracking-wider text-blue-400">
-              Pronóstico Manual de Emergencia • GP de Las Vegas
-            </span>
-            {manualPredSuccess ? (
-              <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-black uppercase px-2 py-0.5 rounded">
-                ¡Guardado en DB!
-              </span>
-            ) : (
-              <span className="bg-blue-500/20 text-blue-300 border border-blue-500/40 text-[10px] font-black uppercase px-2 py-0.5 rounded">
-                Pendiente de Carga
-              </span>
-            )}
-          </div>
-          <h3 className="text-sm sm:text-base font-black text-white">
-            Carga de Predicción para Usuario 5wiTxzUN1abFD8nOKri7da0TiSR2
-          </h3>
-          <p className="text-xs text-[#8E8E93] max-w-2xl leading-relaxed">
-            Escribe directamente en Firestore el documento <code className="text-blue-300 font-mono">5wiTxzUN1abFD8nOKri7da0TiSR2_gp-las-vegas-2026</code> con los datos enviados por WhatsApp (Q1, Q2, Q3 con Hamilton, Podio RUS/NOR/ANT, DNF=4, Colapinto=22, Escudería=MER, DOTD=SAI).
-          </p>
-          {manualPredSuccess && (
-            <p className="text-xs text-emerald-400 font-bold mt-1 flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{manualPredSuccess}</span>
-            </p>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleCargarPrediccionManualLasVegas}
-          disabled={isSavingManualPred || isSavingAndCalculating}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-xs font-black uppercase tracking-wider text-white shadow-[0_0_20px_rgba(59,130,246,0.35)] disabled:opacity-50 transition-all cursor-pointer shrink-0"
-        >
-          {isSavingManualPred ? (
-            <Loader2 className="w-4 h-4 animate-spin text-white" />
-          ) : null}
-          <span>📥 Cargar Predicción Manual Las Vegas (5wiTxzUN...)</span>
-        </button>
       </div>
 
       {/* ================================================================= */}
