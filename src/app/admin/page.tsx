@@ -6,6 +6,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Navbar, isEmailInInitialAdmins } from "@/components/Navbar";
 import { AdminSeedCard } from "@/components/AdminSeedCard";
 import { AdminDriverStatsTab } from "@/components/AdminDriverStatsTab";
+import { AdminManualPredictionTab } from "@/components/AdminManualPredictionTab";
 import { useAuth } from "@/context/AuthContext";
 import { useF1Data } from "@/context/F1DataContext";
 import { GrandPrix, ResultadosOficiales } from "@/types/f1";
@@ -156,7 +157,7 @@ function AdminPanelContent({
 
   // Subpestañas del Panel de Administración
   const [activeAdminTab, setActiveAdminTab] = useState<
-    "resultados" | "estadisticas_pilotos"
+    "resultados" | "estadisticas_pilotos" | "carga_manual"
   >("resultados");
 
   // =========================================================================
