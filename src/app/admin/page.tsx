@@ -777,7 +777,12 @@ function AdminPanelContent({
           }}
         />
       ) : activeAdminTab === "carga_manual" ? (
-        <AdminManualPredictionTab />
+        <AdminManualPredictionTab
+          grandPrixList={grandPrixList}
+          pilotos={pilotos}
+          escuderias={escuderias}
+          getEscuderia={getEscuderia}
+        />
       ) : (
         <>
           {/* ================================================================= */}
