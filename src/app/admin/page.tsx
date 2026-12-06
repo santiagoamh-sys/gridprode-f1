@@ -781,7 +781,6 @@ function AdminPanelContent({
           grandPrixList={grandPrixList}
           pilotos={pilotos}
           escuderias={escuderias}
-          getEscuderia={getEscuderia}
         />
       ) : (
         <>
