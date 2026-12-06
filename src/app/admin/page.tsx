@@ -781,6 +781,9 @@ function AdminPanelContent({
           grandPrixList={grandPrixList}
           pilotos={pilotos}
           escuderias={escuderias}
+          onNotify={(type, title, message) =>
+            setToast({ show: true, type, title, message })
+          }
         />
       ) : (
         <>
