@@ -750,6 +750,19 @@ function AdminPanelContent({
           <Flame className="w-4 h-4 text-amber-400" />
           <span>Estadísticas F1 (Pilotos)</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveAdminTab("carga_manual")}
+          className={`flex items-center gap-2.5 px-5 py-3 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all cursor-pointer ${
+            activeAdminTab === "carga_manual"
+              ? "bg-[#E10600] text-white shadow-[0_0_20px_rgba(225,6,0,0.4)]"
+              : "bg-[#1F1F27] text-[#8E8E93] hover:text-white border border-[#2D2D38] hover:border-white/20"
+          }`}
+        >
+          <Users className="w-4 h-4 text-sky-400" />
+          <span>Carga Manual de Pronósticos</span>
+        </button>
       </div>
 
       {activeAdminTab === "estadisticas_pilotos" ? (
@@ -763,6 +776,8 @@ function AdminPanelContent({
             await onScoresUpdated();
           }}
         />
+      ) : activeAdminTab === "carga_manual" ? (
+        <AdminManualPredictionTab />
       ) : (
         <>
           {/* ================================================================= */}
@@ -778,7 +793,7 @@ function AdminPanelContent({
               </div>
               <div>
                 <h2 className="text-sm font-black text-white uppercase tracking-wider">
-                  1. Clasificación / Grilla Oficial (Q1, Q2, Q3)
+1. Clasificación / Grilla Oficial (Q1, Q2, Q3)
                 </h2>
                 <p className="text-xs text-[#8E8E93]">
                   Eliminados en Q1, Q2 y las 10 posiciones de la Grilla Final Q3 (la posición 1 define la Pole Position)
@@ -933,7 +948,7 @@ function AdminPanelContent({
             </div>
             <div>
               <h2 className="text-sm font-black text-white uppercase tracking-wider">
-                2. Podio Oficial de la Carrera (P1, P2 y P3 Independientes)
+2. Podio Oficial de la Carrera (P1, P2 y P3 Independientes)
               </h2>
               <p className="text-xs text-[#8E8E93]">
                 Selecciona individualmente a los 3 pilotos que subieron al podio oficial
@@ -1151,7 +1166,7 @@ function AdminPanelContent({
           <div className="flex items-center gap-2.5 pb-3 border-b border-[#2D2D38]">
             <Car className="w-4 h-4 text-[#E10600]" />
             <h2 className="text-sm font-black text-white uppercase tracking-wider">
-              3. Escudería Ganadora / Con Más Puntos en el GP
+3. Escudería Ganadora / Con Más Puntos en el GP
             </h2>
           </div>
 
@@ -1192,7 +1207,7 @@ function AdminPanelContent({
               </div>
               <div>
                 <h2 className="text-sm font-black text-white uppercase tracking-wider">
-                  4. Gestor de Abandonos (DNF)
+4. Gestor de Abandonos (DNF)
                 </h2>
                 <p className="text-xs text-[#8E8E93]">
                   Haz click para marcar los pilotos que abandonaron. Cada uno muestra su punto de escudería y nombre (sin fotos).
@@ -1255,7 +1270,7 @@ function AdminPanelContent({
               <Zap className="w-5 h-5 text-amber-400 fill-amber-400" />
               <div>
                 <h2 className="text-sm font-black text-amber-300 uppercase tracking-wider">
-                  5. Formato Sprint Oficial (Activo para este GP)
+5. Formato Sprint Oficial (Activo para este GP)
                 </h2>
                 <p className="text-xs text-[#8E8E93]">
                   Completa la Pole de Sprint y el podio Sprint (P1, P2 y P3)
