@@ -640,6 +640,7 @@ export function getCurrentActiveGpId(now: Date = new Date()): string {
  */
 export const TRACK_COORDINATES: Record<string, CircuitTrackConfig> = {
   // Las Vegas (Las Vegas Strip Circuit)
+  "gp-las-vegas-2027": { ...lasVegasTrackConfig, gpId: "gp-las-vegas-2027" },
   "gp-las-vegas-2026": lasVegasTrackConfig,
   "las_vegas_strip_2026": lasVegasTrackConfig,
   "las-vegas": lasVegasTrackConfig,
@@ -647,16 +648,19 @@ export const TRACK_COORDINATES: Record<string, CircuitTrackConfig> = {
   vegas: lasVegasTrackConfig,
 
   // México (Autódromo Hermanos Rodríguez)
+  "gp-mexico-2027": { ...mexicoTrackConfig, gpId: "gp-mexico-2027" },
   "gp-mexico-2026": mexicoTrackConfig,
   "mexico_hermanos_rodriguez_2026": mexicoTrackConfig,
   mexico: mexicoTrackConfig,
 
   // Estados Unidos (Austin - COTA)
+  "gp-usa-2027": { ...austinTrackConfig, gpId: "gp-usa-2027" },
   "gp-usa-2026": austinTrackConfig,
   "austin_cota_2026": austinTrackConfig,
   austin: austinTrackConfig,
 
   // Brasil (Interlagos)
+  "gp-brasil-2027": { ...brazilTrackConfig, gpId: "gp-brasil-2027" },
   "gp-brasil-2026": brazilTrackConfig,
   "brazil_interlagos_2026": brazilTrackConfig,
   brazil: brazilTrackConfig,

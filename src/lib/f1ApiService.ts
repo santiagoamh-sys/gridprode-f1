@@ -7,6 +7,32 @@ const JOLPI_BASE_URL = "https://api.jolpi.ca/ergast/f1";
  * Mapeo de nuestros IDs de GrandPrix al circuitId oficial de Ergast / Jolpi API
  */
 const GP_TO_CIRCUIT_ID: Record<string, string> = {
+  // Temporada 2027
+  "gp-bahrein-2027": "bahrain",
+  "gp-arabia-saudita-2027": "jeddah",
+  "gp-australia-2027": "albert_park",
+  "gp-japon-2027": "suzuka",
+  "gp-china-2027": "shanghai",
+  "gp-miami-2027": "miami",
+  "gp-canada-2027": "villeneuve",
+  "gp-monaco-2027": "monaco",
+  "gp-portugal-2027": "portimao",
+  "gp-gran-bretana-2027": "silverstone",
+  "gp-austria-2027": "red_bull_ring",
+  "gp-belgica-2027": "spa",
+  "gp-hungria-2027": "hungaroring",
+  "gp-italia-2027": "monza",
+  "gp-espana-2027": "madrid",
+  "gp-azerbaiyan-2027": "baku",
+  "gp-turquia-2027": "istanbul",
+  "gp-singapur-2027": "marina_bay",
+  "gp-usa-2027": "americas",
+  "gp-mexico-2027": "rodriguez",
+  "gp-brasil-2027": "interlagos",
+  "gp-las-vegas-2027": "vegas",
+  "gp-catar-2027": "losail",
+  "gp-abu-dabi-2027": "yas_marina",
+  // Compatibilidad 2026
   "gp-australia-2026": "albert_park",
   "gp-azerbaiyan-2026": "baku",
   "gp-singapur-2026": "marina_bay",

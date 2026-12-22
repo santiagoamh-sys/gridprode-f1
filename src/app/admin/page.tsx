@@ -149,7 +149,7 @@ function AdminPanelContent({
 
   // Selección de Gran Premio
   const [selectedGpId, setSelectedGpId] = useState<string>(
-    grandPrixList[0]?.id || "gp-singapur-2026"
+    grandPrixList[0]?.id || "gp-bahrein-2027"
   );
 
   const selectedGp: GrandPrix | undefined =

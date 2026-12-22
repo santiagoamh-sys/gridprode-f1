@@ -28,41 +28,27 @@ import {
 } from "@/lib/firebase/f1Service";
 
 /**
- * Filtra el calendario para que el listado de pronósticos disponibles arranque
- * estrictamente a partir del Gran Premio de Singapur, ocultando los Grandes Premios
- * anteriores usando la fecha del sistema y la fecha de inicio de Singapur.
+ * Filtra el calendario visible para pronósticos a partir de la fecha de inicio de la temporada
+ * (SINGAPORE_START_DATE = 2027-01-01) y ordena cronológicamente los Grandes Premios.
  */
 export function filterGrandPrixFromSingapore(list: GrandPrix[]): GrandPrix[] {
-  const systemNow = new Date();
-  const singaporeGp = list.find(
-    (gp) =>
-      gp.id.toLowerCase().includes("singapur") ||
-      gp.nombre.toLowerCase().includes("singapur")
+  const seasonCutoff = new Date(SINGAPORE_START_DATE).getTime();
+
+  const filtered = list.filter((gp) => {
+    const gpQualyTime = new Date(gp.qualyStartTime).getTime();
+    if (isNaN(gpQualyTime)) return false;
+    return gpQualyTime >= seasonCutoff;
+  });
+
+  // Si todos los GPs cargados en Firestore son anteriores al corte (antes de ejecutar
+  // el reseteo a 2027), devolvemos la lista ordenada completa para no dejar la UI vacía.
+  const source = filtered.length > 0 ? filtered : list;
+
+  return [...source].sort(
+    (a, b) =>
+      new Date(a.qualyStartTime).getTime() -
+      new Date(b.qualyStartTime).getTime()
   );
-
-  const singaporeTime = singaporeGp
-    ? new Date(singaporeGp.qualyStartTime).getTime()
-    : new Date(SINGAPORE_START_DATE).getTime();
-
-  // Usamos la fecha del sistema combinada con el inicio del GP de Singapur
-  // para ocultar todos los GPs previos a Singapur.
-  const effectiveCutoff = Math.min(
-    singaporeTime,
-    Math.max(systemNow.getTime(), new Date(SINGAPORE_START_DATE).getTime())
-  );
-
-  return list
-    .filter((gp) => {
-      const gpQualyTime = new Date(gp.qualyStartTime).getTime();
-      if (isNaN(gpQualyTime)) return false;
-      // Ocultar cualquier GP anterior al Gran Premio de Singapur o anterior al corte del sistema
-      return gpQualyTime >= singaporeTime && gpQualyTime >= effectiveCutoff;
-    })
-    .sort(
-      (a, b) =>
-        new Date(a.qualyStartTime).getTime() -
-        new Date(b.qualyStartTime).getTime()
-    );
 }
 
 interface F1DataContextType {

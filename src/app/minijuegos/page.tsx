@@ -74,9 +74,11 @@ export default function MinijuegosHubPage() {
       {
         id: "vuelta",
         title: "Vuelta Rápida",
-        subtitle: `Precisión en Apex • ${carreraActiva?.id === "gp-las-vegas-2026" ? carreraActiva.nombre : "GP de Las Vegas"}`,
-        description: `Domina los 8 APEX de ${carreraActiva?.id === "gp-las-vegas-2026" ? carreraActiva.circuito : "Las Vegas Strip Circuit"} en una vuelta lanzada de 10 segundos. Desbloqueado para competir con 5 intentos esta semana.`,
-        href: "/minijuegos/vuelta?gp=gp-las-vegas-2026",
+        subtitle: `Precisión en Apex • ${carreraActiva?.nombre || "Próximo GP"}`,
+        description: `Domina los 8 APEX de ${carreraActiva?.circuito || "el circuito activo"} en una vuelta lanzada de 10 segundos. Desbloqueado para competir con 5 intentos esta semana.`,
+        href: carreraActiva
+          ? `/minijuegos/vuelta?gp=${carreraActiva.id}`
+          : "/minijuegos/vuelta",
         icon: Gauge,
         badgeIcon: Flag,
         badgeText: "5 intentos / semana",

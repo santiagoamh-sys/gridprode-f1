@@ -118,6 +118,7 @@ function detectVectorCircuit(
 }
 
 // Mapeo de fallbacks locales para máxima resiliencia en caso de imágenes externas
+const GENERIC_CIRCUIT_FALLBACK = "/circuits/fallback.svg";
 const LOCAL_FALLBACKS: Record<string, string> = {
   "https://cdn.jsdelivr.net/gh/julesr0y/f1-circuits-svg@main/circuits/minimal/white/marina-bay-4.svg":
     "/circuits/wiki_sg.svg",
@@ -201,6 +202,9 @@ export const CircuitTrackSilhouette: React.FC<CircuitTrackSilhouetteProps> = ({
         onError={() => {
           if (currentSrc && LOCAL_FALLBACKS[currentSrc] && currentSrc !== LOCAL_FALLBACKS[currentSrc]) {
             setCurrentSrc(LOCAL_FALLBACKS[currentSrc]);
+          } else if (currentSrc !== GENERIC_CIRCUIT_FALLBACK) {
+            // Cualquier imagen rota (CDN caído, URL inexistente) cae a un fallback SVG limpio
+            setCurrentSrc(GENERIC_CIRCUIT_FALLBACK);
           }
         }}
       />

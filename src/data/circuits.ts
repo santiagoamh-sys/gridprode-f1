@@ -44,6 +44,10 @@ export const currentCircuit: CircuitConfig = lasVegasCircuit;
  */
 export const CIRCUITS_BY_GP: Record<string, CircuitConfig> = {
   ...TRACK_COORDINATES,
+  "gp-usa-2027": { ...austinCircuit, gpId: "gp-usa-2027" },
+  "gp-mexico-2027": { ...mexicoCircuit, gpId: "gp-mexico-2027" },
+  "gp-brasil-2027": { ...brazilCircuit, gpId: "gp-brasil-2027" },
+  "gp-las-vegas-2027": { ...lasVegasCircuit, gpId: "gp-las-vegas-2027" },
   "gp-usa-2026": austinCircuit,
   "gp-mexico-2026": mexicoCircuit,
   "gp-brasil-2026": brazilCircuit,
