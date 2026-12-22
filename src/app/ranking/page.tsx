@@ -50,12 +50,9 @@ interface UserGpScoreDetail {
 
 interface RankedUserRow {
   profile: UserProfile;
-  puntos_base: number;
   puntos_gps: number;
   total: number;
-  base: number;
   gps: number;
-  puntosBase: number;
   puntosGPs: number;
   sumaPuntajesGp?: number;
   totalPoints: number;
@@ -123,11 +120,7 @@ function RankingContent() {
         const userPreds = predsByUser.get(userData.uid) || {};
         const scoresByGp: Record<string, UserGpScoreDetail> = {};
 
-        // Nuevo Esquema en users: A partir de ahora, el puntaje histórico se lee desde puntos_base (Number).
-        // Se ignora por completo el antiguo campo puntaje_global.
-        const puntos_base = Number(userData.puntos_base) || 0;
-
-        // Puntos Dinámicos: Suma los resultados evaluados de los Grandes Premios (incluyendo el +1 de Vuelta Rápida) en puntos_gps
+        // Temporada 2027: el puntaje total se calcula únicamente a partir de las predicciones de los GPs (sin puntos base heredados)
         let puntos_gps = 0;
 
         activeGps.forEach((gp) => {
@@ -177,29 +170,14 @@ function RankingContent() {
           }
         });
 
-        // Fórmula Estricta: El Total General para ordenar el Leaderboard debe ser estrictamente Total = puntos_base + puntos_gps
-        const total = puntos_base + puntos_gps;
-
-        // Debugging
-        console.log(
-          'Leaderboard Calc -> Usuario:',
-          userData.nombre || userData.displayName,
-          '| Base DB (puntos_base):',
-          puntos_base,
-          '| Suma GPs (puntos_gps):',
-          puntos_gps,
-          '| Total:',
-          total
-        );
+        // Total de Temporada 2027: estrictamente la suma de los puntos obtenidos en los GPs
+        const total = puntos_gps;
 
         return {
           ...userData,
           profile: userData,
-          puntos_base,
           puntos_gps,
           total,
-          base: puntos_base,
-          puntosBase: puntos_base,
           gps: puntos_gps,
           puntosGPs: puntos_gps,
           sumaPuntajesGp: puntos_gps,
@@ -209,7 +187,7 @@ function RankingContent() {
         };
       });
 
-      // El Total General para ordenar el Leaderboard debe ser estrictamente Total = puntos_base + puntos_gps
+      // Ordenar el Leaderboard de mayor a menor puntaje total de la temporada
       combined.sort((a, b) => b.total - a.total);
       setRows(combined);
     } catch (err) {
@@ -441,10 +419,6 @@ function RankingContent() {
                           pts
                         </span>
                       </p>
-                      {/* Texto gris del Leaderboard: {puntos_base} base + {puntos_gps} GPs */}
-                      <p className="text-[10px] font-mono text-zinc-500">
-                        {row.puntos_base} base + {row.puntos_gps} GPs
-                      </p>
                     </div>
                     <div className="p-2 rounded-xl bg-[#15151E] border border-[#2D2D38] text-[#8E8E93]">
                       {isExpanded ? (
@@ -464,16 +438,10 @@ function RankingContent() {
                         Desglose de Puntos por Gran Premio
                       </h4>
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-semibold text-amber-300/90 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-lg flex items-center gap-1.5">
-                          <span>Puntos Base:</span>
-                          <strong className="font-mono text-amber-400">
-                            +{row.puntos_base} pts
-                          </strong>
-                        </span>
                         <span className="text-[11px] font-semibold text-zinc-300 bg-[#252530] border border-[#3D3D4E] px-2.5 py-0.5 rounded-lg flex items-center gap-1.5">
                           <span>Puntos GPs:</span>
                           <strong className="font-mono text-white">
-                            +{row.puntos_gps} pts
+                            {row.puntos_gps} pts
                           </strong>
                         </span>
                       </div>

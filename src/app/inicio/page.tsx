@@ -145,10 +145,7 @@ function InicioContent() {
           const userPointsMap = new Map<string, number>();
 
           usersSnap.docs.forEach((d) => {
-            const data = d.data();
-            const uid = d.id;
-            const base = Number(data.puntos_base) || 0;
-            userPointsMap.set(uid, base);
+            userPointsMap.set(d.id, 0);
           });
 
           allPreds.forEach((p) => {
@@ -179,11 +176,10 @@ function InicioContent() {
     return () => {
       isMounted = false;
     };
-  }, [user?.uid, profile?.puntos_base]);
+  }, [user?.uid]);
 
-  // Puntos totales = puntos_base + puntos_gps
-  const puntosBase = Number(profile?.puntos_base) || 0;
-  const totalUserPoints = puntosBase + puntosGps;
+  // Puntos totales de la temporada 2027 = suma exclusiva de predicciones de GPs
+  const totalUserPoints = puntosGps;
 
   // Estado del Gran Premio activo para bloqueo
   const activeGpQualyDate = activeGp ? new Date(activeGp.qualyStartTime) : null;

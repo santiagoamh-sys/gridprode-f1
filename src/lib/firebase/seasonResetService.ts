@@ -157,6 +157,7 @@ export async function iniciarTemporada2027(
         userDoc.ref,
         {
           puntaje_global: 0,
+          puntos_pronosticos_gp: 0,
           puntosTotales: 0,
           puntos_totales: 0,
           puntosBase: 0,

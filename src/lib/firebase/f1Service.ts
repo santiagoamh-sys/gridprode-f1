@@ -467,6 +467,7 @@ export async function guardarResultadosYCalcularPuntajes(
     batch.set(
       userRef,
       {
+        puntaje_global: nuevoTotal,
         puntos_pronosticos_gp: nuevoTotal,
         updatedAt: serverTimestamp(),
       },
