@@ -100,10 +100,10 @@ export const BADGES_DATA: BadgeDefinition[] = [
   {
     id: "fidelidad_absoluta",
     nombre: "Fidelidad Absoluta",
-    descripcion: "Elegir al mismo piloto como ganador en 3 carreras consecutivas.",
+    descripcion: "Elegir al mismo piloto como ganador (P1) en 3 carreras consecutivas (bloques no superpuestos).",
     categoria: "Comunidad",
     icono: "HeartHandshake",
-    umbrales: { bronce: 1, plata: 7, oro: 15 },
+    umbrales: { bronce: 1, plata: 2, oro: 5 },
   },
   {
     id: "monopolio",
@@ -202,41 +202,27 @@ export function calculateBadgeProgress(
   badge: BadgeDefinition,
   rawValue: number
 ): BadgeProgressInfo {
-  const value = Math.max(0, rawValue);
+  const value = Math.max(0, Math.floor(Number(rawValue) || 0));
   const { bronce, plata, oro } = badge.umbrales;
 
-  // 1. Bloqueado absoluto (valor 0)
-  if (value === 0) {
-    return {
-      tier: "bloqueado",
-      currentValue: 0,
-      targetValue: bronce,
-      progressPercent: 0,
-      progressText: `0/${bronce} logrados para Bronce`,
-      isLocked: true,
-      color: "#6B7280", // gris
-      glowColor: "rgba(107, 114, 128, 0.2)",
-      nextTierName: "Bronce",
-    };
-  }
-
-  // 2. En progreso hacia Bronce (0 < valor < bronce)
+  // 1. Bloqueado (sin estado intermedio desbloqueado): cualquier valor < bronce permanece bloqueado
   if (value < bronce) {
-    const percent = Math.min(99, Math.round((value / bronce) * 100));
+    const percent =
+      value === 0 ? 0 : Math.min(99, Math.round((value / bronce) * 100));
     return {
       tier: "bloqueado",
       currentValue: value,
       targetValue: bronce,
       progressPercent: percent,
-      progressText: `${value}/${bronce} logrados para Bronce`,
-      isLocked: false,
-      color: "#9CA3AF",
-      glowColor: "rgba(156, 163, 175, 0.25)",
+      progressText: `${value} / ${bronce} para Bronce`,
+      isLocked: true,
+      color: "#6B7280",
+      glowColor: "rgba(107, 114, 128, 0.2)",
       nextTierName: "Bronce",
     };
   }
 
-  // 3. Nivel Bronce alcanzado (#cd7f32), en camino hacia Plata
+  // 2. Nivel Bronce alcanzado (#cd7f32), en camino hacia Plata
   if (value < plata) {
     const percent = Math.min(99, Math.round((value / plata) * 100));
     return {
@@ -244,7 +230,7 @@ export function calculateBadgeProgress(
       currentValue: value,
       targetValue: plata,
       progressPercent: percent,
-      progressText: `${value}/${plata} logrados para Plata`,
+      progressText: `${value} / ${plata} para Plata`,
       isLocked: false,
       color: "#cd7f32",
       glowColor: "rgba(205, 127, 50, 0.4)",
@@ -252,7 +238,7 @@ export function calculateBadgeProgress(
     };
   }
 
-  // 4. Nivel Plata alcanzado (#c0c0c0), en camino hacia Oro
+  // 3. Nivel Plata alcanzado (#c0c0c0), en camino hacia Oro
   if (value < oro) {
     const percent = Math.min(99, Math.round((value / oro) * 100));
     return {
@@ -260,7 +246,7 @@ export function calculateBadgeProgress(
       currentValue: value,
       targetValue: oro,
       progressPercent: percent,
-      progressText: `${value}/${oro} logrados para Oro`,
+      progressText: `${value} / ${oro} para Oro`,
       isLocked: false,
       color: "#c0c0c0",
       glowColor: "rgba(192, 192, 192, 0.4)",
@@ -268,13 +254,13 @@ export function calculateBadgeProgress(
     };
   }
 
-  // 5. Nivel Oro alcanzado (#ffd700) (Máximo nivel)
+  // 4. Nivel Oro alcanzado (#ffd700) (Máximo nivel)
   return {
     tier: "oro",
     currentValue: value,
     targetValue: oro,
     progressPercent: 100,
-    progressText: `${value}/${oro} logrados ¡Nivel Oro!`,
+    progressText: `${value} / ${oro} ¡Nivel Oro!`,
     isLocked: false,
     color: "#ffd700",
     glowColor: "rgba(255, 215, 0, 0.5)",

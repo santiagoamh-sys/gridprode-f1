@@ -127,8 +127,8 @@ const PERFECT_MEDAL_TIERS: Array<{
   {
     tier: "plata",
     label: "Plata",
-    threshold: 5,
-    reqText: "5 Vueltas Perfectas (40 pts)",
+    threshold: 3,
+    reqText: "3 Vueltas Perfectas (40 pts)",
     borderClass: "border-[#c0c0c0]/50",
     bgClass: "from-[#c0c0c0]/20 via-[#181822]/90 to-[#12121A]/95",
     textClass: "text-[#e2e8f0]",
@@ -137,8 +137,8 @@ const PERFECT_MEDAL_TIERS: Array<{
   {
     tier: "oro",
     label: "Oro",
-    threshold: 10,
-    reqText: "10 Vueltas Perfectas (40 pts)",
+    threshold: 5,
+    reqText: "5 Vueltas Perfectas (40 pts)",
     borderClass: "border-[#ffd700]/60",
     bgClass: "from-[#ffd700]/25 via-[#181822]/90 to-[#12121A]/95",
     textClass: "text-[#ffd700]",
@@ -147,8 +147,8 @@ const PERFECT_MEDAL_TIERS: Array<{
 ];
 
 function getPerfectLapMedalTier(count: number): BadgeTier {
-  if (count >= 10) return "oro";
-  if (count >= 5) return "plata";
+  if (count >= 5) return "oro";
+  if (count >= 3) return "plata";
   if (count >= 1) return "bronce";
   return "bloqueado";
 }
@@ -591,18 +591,16 @@ function VueltaRapidaContent() {
           : 0;
         setWeeklyAttempts(currentCount);
 
-        // Cargar contador histórico de Vueltas Perfectas (40/40)
+        // Cargar contador de Vueltas Perfectas (40/40) de Temporada 2027 desde badges_progress
         if (userSnap.exists()) {
           const userData = userSnap.data();
           const perfectCount =
-            typeof userData.vueltasPerfectas === "number"
-              ? userData.vueltasPerfectas
-              : typeof userData.badges_progress?.vueltas_perfectas === "number"
+            typeof userData.badges_progress?.vueltas_perfectas === "number"
               ? userData.badges_progress.vueltas_perfectas
               : 0;
           setVueltasPerfectas(perfectCount);
-        } else if (typeof profile?.vueltasPerfectas === "number") {
-          setVueltasPerfectas(profile.vueltasPerfectas);
+        } else if (typeof profile?.badges_progress?.vueltas_perfectas === "number") {
+          setVueltasPerfectas(profile.badges_progress.vueltas_perfectas);
         }
 
         let userBestScore: number | null = null;
@@ -811,23 +809,23 @@ function VueltaRapidaContent() {
           tier: "bronce",
           title: "¡Medalla de Bronce Desbloqueada!",
           subtitle:
-            "Conseguiste tu primera Vuelta Perfecta histórica (40/40 puntos) clavando los 8 sectores en violeta.",
+            "Conseguiste tu primera Vuelta Perfecta (40/40 puntos) clavando los 8 sectores en violeta.",
           vueltasPerfectas: nextPerfectCount,
         });
-      } else if (nextPerfectCount === 5) {
+      } else if (nextPerfectCount === 3) {
         setUnlockedMedalAlert({
           tier: "plata",
           title: "¡Medalla de Plata Desbloqueada!",
           subtitle:
-            "Alcanzaste 5 Vueltas Perfectas históricas (40/40 puntos). Precisión de ingeniero de telemetría.",
+            "Alcanzaste 3 Vueltas Perfectas (40/40 puntos). Precisión de ingeniero de telemetría.",
           vueltasPerfectas: nextPerfectCount,
         });
-      } else if (nextPerfectCount === 10) {
+      } else if (nextPerfectCount === 5) {
         setUnlockedMedalAlert({
           tier: "oro",
           title: "¡Medalla de Oro Desbloqueada!",
           subtitle:
-            "¡Hazaña legendaria! Lograste 10 Vueltas Perfectas históricas (40/40 puntos) en GridProde F1.",
+            "¡Hazaña legendaria! Lograste 5 Vueltas Perfectas (40/40 puntos) en GridProde F1.",
           vueltasPerfectas: nextPerfectCount,
         });
       }

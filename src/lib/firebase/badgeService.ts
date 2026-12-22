@@ -1,18 +1,17 @@
 import {
   collection,
   doc,
-  getDoc,
   getDocs,
-  query,
-  where,
   writeBatch,
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "./config";
-import { Prediccion } from "@/types/f1";
+import { GrandPrix, Prediccion } from "@/types/f1";
 import { UserProfile } from "@/types/auth";
+import { INITIAL_GRAND_PRIX } from "@/data/f1InitialData";
 import {
-  evaluateRaceBadgesDetailed,
+  evaluateUserSeasonBadges,
+  isSeason2027Gp,
   OfficialRaceResults,
 } from "@/utils/badgeEvaluator";
 
@@ -31,12 +30,12 @@ export interface ProcessBadgesResult {
 }
 
 /**
- * Procesa las insignias de todos los usuarios que enviaron un pronóstico para una carrera determinada.
- * Utiliza writeBatch de Firestore para actualizar atómicamente todos los perfiles de usuario.
+ * Recalcula de forma 100% idempotente e independiente por usuario las 16 copas
+ * de la Temporada 2027 recorriendo desde cero todos los GPs 2027 finalizados
+ * (en orden cronológico por `ronda`, de 1 a 24) y las predicciones propias de cada usuario.
  *
- * @param grandPrixId ID del Gran Premio a evaluar
- * @param officialResults Resultados oficiales reales de la carrera
- * @returns Resumen con cantidad de pronósticos evaluados y usuarios actualizados
+ * Nunca realiza incrementos ciegos (`+= 1`): volver a editar y guardar cualquier GP
+ * recalcula el progreso exacto sin duplicar aciertos.
  */
 export async function processRaceBadgesBatch(
   grandPrixId: string,
@@ -46,135 +45,134 @@ export async function processRaceBadgesBatch(
     throw new Error("Firestore no está inicializado. Verifica tus credenciales.");
   }
 
-  // a) Recuperar las predicciones para esta carrera y todas las predicciones para historial
-  const [predSnap, allPredSnap] = await Promise.all([
-    getDocs(
-      query(
-        collection(db, "predicciones"),
-        where("grand_prix_id", "==", grandPrixId)
-      )
-    ),
+  // 1. Leer todos los GPs, todas las predicciones y todos los usuarios
+  const [gpSnap, allPredSnap, usersSnap] = await Promise.all([
+    getDocs(collection(db, "grand_prix")),
     getDocs(collection(db, "predicciones")),
+    getDocs(collection(db, "users")),
   ]);
 
-  if (predSnap.empty) {
-    return {
-      totalPredictions: 0,
-      updatedUsersCount: 0,
-      usersSummary: [],
-    };
-  }
-
-  const predictions = predSnap.docs.map((d) => d.data() as Prediccion);
-
-  // Mapear predicción más reciente por cada usuario_id único para este GP
-  const predsByUserId = new Map<string, Prediccion>();
-  for (const p of predictions) {
-    if (p.usuario_id) {
-      predsByUserId.set(p.usuario_id, p);
+  // Armar catálogo de GPs de 2027 (combinando Firestore con metadata de ronda de INITIAL_GRAND_PRIX)
+  const gpMap = new Map<string, GrandPrix>();
+  INITIAL_GRAND_PRIX.forEach((gp) => {
+    if (isSeason2027Gp(gp)) {
+      gpMap.set(gp.id, { ...gp });
     }
-  }
-
-  // Historial de predicciones por usuario para evaluar rachas (ej. fidelidad_absoluta)
-  const historyByUserId = new Map<string, Prediccion[]>();
-  allPredSnap.docs.forEach((d) => {
-    const data = d.data() as Prediccion;
-    if (data.usuario_id) {
-      const list = historyByUserId.get(data.usuario_id) || [];
-      list.push(data);
-      historyByUserId.set(data.usuario_id, list);
+  });
+  gpSnap.docs.forEach((d) => {
+    const data = d.data() as GrandPrix;
+    const id = data.id || d.id;
+    const base = gpMap.get(id);
+    const merged: GrandPrix = {
+      ...(base || ({} as GrandPrix)),
+      ...data,
+      id,
+      ronda: data.ronda ?? base?.ronda,
+    };
+    if (isSeason2027Gp(merged)) {
+      gpMap.set(id, merged);
     }
   });
 
-  const usersSummary: UserBadgeAwardSummary[] = [];
+  // Asegurar que el GP que se acaba de guardar tenga los resultados oficiales más recientes y estado finalizado
+  const targetGpExisting = gpMap.get(grandPrixId);
+  if (targetGpExisting && isSeason2027Gp(targetGpExisting)) {
+    gpMap.set(grandPrixId, {
+      ...targetGpExisting,
+      estado: "finalizado",
+      isSprint: Boolean(officialResults.isSprint ?? targetGpExisting.isSprint),
+      resultados_oficiales: {
+        ...targetGpExisting.resultados_oficiales,
+        q1: officialResults.q1 ?? targetGpExisting.resultados_oficiales?.q1 ?? null,
+        q2: officialResults.q2 ?? targetGpExisting.resultados_oficiales?.q2 ?? null,
+        q3: officialResults.q3 ?? targetGpExisting.resultados_oficiales?.q3 ?? null,
+        pole: officialResults.pole ?? targetGpExisting.resultados_oficiales?.pole ?? null,
+        p1: officialResults.p1 ?? null,
+        p2: officialResults.p2 ?? null,
+        p3: officialResults.p3 ?? null,
+        dnf: officialResults.dnf ?? null,
+        dnf_drivers:
+          officialResults.dnf_drivers ??
+          officialResults.dnfDrivers ??
+          targetGpExisting.resultados_oficiales?.dnf_drivers ??
+          null,
+        vuelta_rapida: officialResults.vuelta_rapida ?? null,
+        piloto_del_dia: officialResults.piloto_del_dia ?? null,
+        escuderia: officialResults.escuderia ?? null,
+        posicion_colapinto: officialResults.posicion_colapinto ?? null,
+        ...(officialResults.isSprint
+          ? {
+              sprintPole: officialResults.sprintPole ?? null,
+              sprintP1: officialResults.sprintP1 ?? null,
+              sprintP2: officialResults.sprintP2 ?? null,
+              sprintP3: officialResults.sprintP3 ?? null,
+            }
+          : {}),
+      },
+    });
+  }
 
-  // b) Recuperar el documento de cada usuario para obtener su badges_progress actual
-  // y c) Pasar los datos por evaluateRaceBadges
+  const season2027Gps = Array.from(gpMap.values());
+  const season2027GpIds = new Set(season2027Gps.map((g) => g.id));
+
+  // 2. Agrupar predicciones de la Temporada 2027 estrictamente por usuario (nunca mezclar usuarios)
+  const predsByUserId = new Map<string, Prediccion[]>();
+  let totalPredictionsThisGp = 0;
+
+  allPredSnap.docs.forEach((d) => {
+    const pred = d.data() as Prediccion;
+    const uid = pred.usuario_id || pred.userId;
+    if (!uid || !pred.grand_prix_id) return;
+    if (!season2027GpIds.has(pred.grand_prix_id)) return;
+
+    if (pred.grand_prix_id === grandPrixId) {
+      totalPredictionsThisGp += 1;
+    }
+
+    const list = predsByUserId.get(uid) || [];
+    list.push(pred);
+    predsByUserId.set(uid, list);
+  });
+
+  // 3. Recalcular desde cero las 16 copas para cada usuario independientemente
   const userUpdates: Array<{
     uid: string;
     newProgress: Record<string, number>;
   }> = [];
+  const usersSummary: UserBadgeAwardSummary[] = [];
 
-  for (const [userId, prediction] of Array.from(predsByUserId.entries())) {
-    try {
-      const userRef = doc(db, "users", userId);
-      const userSnap = await getDoc(userRef);
-      const userData = userSnap.exists()
-        ? (userSnap.data() as UserProfile)
-        : null;
+  for (const userDoc of usersSnap.docs) {
+    const uid = userDoc.id;
+    const userData = userDoc.data() as UserProfile;
+    const userPreds = predsByUserId.get(uid) || [];
 
-      const currentProgress: Record<string, number> = {
-        ...(userData?.badges_progress || {}),
-      };
+    // Vueltas Perfectas (40/40) de Temporada 2027 almacenadas en badges_progress.vueltas_perfectas
+    const perfectLaps2027 = Number(userData?.badges_progress?.vueltas_perfectas) || 0;
 
-      // Preservar vueltas_perfectas si ya existía en el perfil o en vueltasPerfectas
-      if (typeof (userData as any)?.vueltasPerfectas === "number") {
-        currentProgress.vueltas_perfectas = Math.max(
-          currentProgress.vueltas_perfectas ?? 0,
-          Number((userData as any).vueltasPerfectas)
-        );
-        currentProgress.vueltasperfectas = currentProgress.vueltas_perfectas;
-      }
+    const { progress, awardedByGp } = evaluateUserSeasonBadges(
+      season2027Gps,
+      userPreds,
+      perfectLaps2027
+    );
 
-      // Evaluar si el usuario tiene racha de 3 GPs consecutivos con el mismo P1
-      const userHistory = historyByUserId.get(userId) || [];
-      userHistory.sort((a, b) => {
-        const getTimestamp = (p: any) => {
-          if (p?.createdAt?.toMillis) return p.createdAt.toMillis();
-          if (p?.createdAt?.seconds) return p.createdAt.seconds * 1000;
-          if (p?.createdAt) return new Date(p.createdAt).getTime();
-          if (p?.created_at) return new Date(p.created_at).getTime();
-          return 0;
-        };
-        return getTimestamp(a) - getTimestamp(b);
-      });
+    userUpdates.push({
+      uid,
+      newProgress: progress,
+    });
 
-      let isFidelidadStreak = false;
-      let previousPrediction: Prediccion | null = null;
-      if (userHistory.length >= 2) {
-        previousPrediction = userHistory[userHistory.length - 2];
-      }
-      if (userHistory.length >= 3) {
-        const last3 = userHistory.slice(-3);
-        const p1_0 = (last3[0].respuestas?.p1 || (last3[0] as any).p1 || "").trim().toUpperCase();
-        const p1_1 = (last3[1].respuestas?.p1 || (last3[1] as any).p1 || "").trim().toUpperCase();
-        const p1_2 = (last3[2].respuestas?.p1 || (last3[2] as any).p1 || "").trim().toUpperCase();
-        if (p1_0 && p1_0 === p1_1 && p1_1 === p1_2) {
-          isFidelidadStreak = true;
-        }
-      }
-
-      const { detailed } = evaluateRaceBadgesDetailed(
-        officialResults,
-        prediction.respuestas || prediction,
-        currentProgress,
-        {
-          isFidelidadStreak,
-          previousPrediction: previousPrediction
-            ? previousPrediction.respuestas || previousPrediction
-            : null,
-        }
-      );
-
-      userUpdates.push({
-        uid: userId,
-        newProgress: detailed.newProgress,
-      });
-
+    const awardedInThisGp = awardedByGp[grandPrixId] || [];
+    if (awardedInThisGp.length > 0 || userPreds.some((p) => p.grand_prix_id === grandPrixId)) {
       usersSummary.push({
-        uid: userId,
+        uid,
         nombre: userData?.nombre || userData?.displayName || null,
         email: userData?.email || null,
-        awardedBadges: detailed.awardedBadges,
-        newProgress: detailed.newProgress,
+        awardedBadges: awardedInThisGp,
+        newProgress: progress,
       });
-    } catch (userErr) {
-      console.error(`Error al evaluar insignias para el usuario ${userId}:`, userErr);
     }
   }
 
-  // d) Utilizar writeBatch de Firestore para actualizar todos los documentos simultáneamente
-  // Firestore limita los lotes a 500 operaciones por batch, por lo que agrupamos en bloques de 400.
+  // 4. Guardar en Firestore en lotes de hasta 400 operaciones (sobrescribiendo badges_progress completo para evitar claves viejas)
   const BATCH_CHUNK_SIZE = 400;
   for (let i = 0; i < userUpdates.length; i += BATCH_CHUNK_SIZE) {
     const chunk = userUpdates.slice(i, i + BATCH_CHUNK_SIZE);
@@ -192,7 +190,6 @@ export async function processRaceBadgesBatch(
       );
     }
 
-    // Opcionalmente registrar en el GP la última evaluación de insignias
     if (i === 0) {
       const gpRef = doc(db, "grand_prix", grandPrixId);
       batch.set(
@@ -209,7 +206,7 @@ export async function processRaceBadgesBatch(
   }
 
   return {
-    totalPredictions: predictions.length,
+    totalPredictions: totalPredictionsThisGp,
     updatedUsersCount: userUpdates.length,
     usersSummary,
   };

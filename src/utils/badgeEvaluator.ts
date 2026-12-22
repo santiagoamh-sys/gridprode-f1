@@ -1,6 +1,6 @@
 import {
+  GrandPrix,
   RespuestasPrediccion,
-  ResultadosOficiales,
   Prediccion,
 } from "@/types/f1";
 import { INITIAL_PILOTOS } from "@/data/f1InitialData";
@@ -10,11 +10,13 @@ import { normalizeDriverList, normalizeDnfCount } from "@/lib/scoringEngine";
  * Representa los resultados oficiales de la carrera necesarios para evaluar insignias.
  */
 export interface OfficialRaceResults {
+  q1?: string[] | string | null;
+  q2?: string[] | string | null;
+  q3?: string[] | string | null;
   p1: string | null;
   p2: string | null;
   p3: string | null;
   pole?: string | null;
-  q3?: string[] | string | null;
   piloto_del_dia?: string | null;
   escuderia?: string | null;
   dnf?: number | string[] | string | null;
@@ -35,11 +37,13 @@ export interface OfficialRaceResults {
  */
 export interface UserRacePrediction {
   respuestas?: RespuestasPrediccion;
+  q1?: string[] | string | null;
+  q2?: string[] | string | null;
+  q3?: string[] | string | null;
   p1?: string | null;
   p2?: string | null;
   p3?: string | null;
   pole?: string | null;
-  q3?: string[] | string | null;
   piloto_del_dia?: string | null;
   escuderia?: string | null;
   dnf?: number | string[] | string | null;
@@ -52,14 +56,8 @@ export interface UserRacePrediction {
   sprintP3?: string | null;
 }
 
-/**
- * Opciones adicionales para el evaluador de insignias.
- */
 export interface BadgeEvaluatorOptions {
   driverTeamMap?: Record<string, string>;
-  previousPrediction?: UserRacePrediction | null;
-  isFidelidadStreak?: boolean;
-  vueltaPerfectaEarned?: boolean;
 }
 
 /**
@@ -82,15 +80,16 @@ export const DEFAULT_DRIVER_TEAM_MAP: Record<string, string> = {
   COL: "ALP",
   TSU: "VCARB",
   LAW: "VCARB",
+  LIN: "VCARB",
   HUL: "HAA",
   BEA: "HAA",
+  CAM: "HAA",
   BOR: "AUD",
   BOT: "AUD",
   PER: "CAD",
   MAL: "CAD",
 };
 
-// Cargar automáticamente cualquier piloto adicional definido en INITIAL_PILOTOS
 INITIAL_PILOTOS.forEach((p) => {
   if (p.id && p.escuderia_id) {
     DEFAULT_DRIVER_TEAM_MAP[p.id.toUpperCase()] = p.escuderia_id.toUpperCase();
@@ -103,90 +102,107 @@ INITIAL_PILOTOS.forEach((p) => {
 export const TOP_TEAMS = new Set(["RBR", "MER", "FER", "MCL"]);
 
 /**
- * Mapeo de alias para mantener sincronizados los nombres cortos requeridos
- * con los IDs canónicos definidos en badgesData.ts.
+ * Los 16 IDs canónicos de las copas oficiales (coinciden 1:1 con BADGES_DATA).
  */
-export const BADGE_ALIASES: Record<string, string[]> = {
-  ojo_clinico: ["ojo_clinico"],
-  estratega: ["estratega", "el_estratega"],
-  el_estratega: ["estratega", "el_estratega"],
-  asistencia_perfecta: ["asistencia_perfecta"],
-  oraculo_caos: ["oraculo_caos", "oraculo_del_caos"],
-  oraculo_del_caos: ["oraculo_caos", "oraculo_del_caos"],
-  rey_sabado: ["rey_sabado", "rey_del_sabado"],
-  rey_del_sabado: ["rey_sabado", "rey_del_sabado"],
-  pulso_argento: ["pulso_argento"],
-  contra_corriente: ["contra_corriente", "contra_la_corriente"],
-  contra_la_corriente: ["contra_corriente", "contra_la_corriente"],
-  pleno_perfecto: ["pleno_perfecto"],
-  fidelidad_absoluta: ["fidelidad_absoluta"],
-  monopolio: ["monopolio"],
-  el_mufa: ["el_mufa"],
-  voto_popular: ["voto_popular"],
-  carrera_limpia: ["carrera_limpia"],
-  caos_ordenado: ["caos_ordenado"],
-  maestro_sprint: ["maestro_sprint", "maestro_del_sprint"],
-  maestro_del_sprint: ["maestro_sprint", "maestro_del_sprint"],
-  vueltas_perfectas: ["vueltas_perfectas", "vueltasperfectas"],
-  vueltasperfectas: ["vueltas_perfectas", "vueltasperfectas"],
-};
+export const CANONICAL_BADGE_IDS = [
+  "ojo_clinico",
+  "el_estratega",
+  "asistencia_perfecta",
+  "oraculo_del_caos",
+  "rey_del_sabado",
+  "pulso_argento",
+  "contra_la_corriente",
+  "pleno_perfecto",
+  "fidelidad_absoluta",
+  "monopolio",
+  "el_mufa",
+  "voto_popular",
+  "carrera_limpia",
+  "caos_ordenado",
+  "maestro_del_sprint",
+  "vueltas_perfectas",
+] as const;
+
+export type CanonicalBadgeId = (typeof CANONICAL_BADGE_IDS)[number];
 
 /**
- * Extrae y normaliza las respuestas de la predicción de usuario.
+ * Determina si un Gran Premio pertenece a la Temporada 2027.
  */
+export function isSeason2027Gp(gp: Pick<GrandPrix, "id" | "qualyStartTime">): boolean {
+  if (gp.id && gp.id.endsWith("-2027")) return true;
+  if (gp.qualyStartTime) {
+    const year = new Date(gp.qualyStartTime).getFullYear();
+    if (year === 2027) return true;
+  }
+  return false;
+}
+
+/**
+ * Determina si un GP tiene resultados oficiales cargados / está finalizado para evaluar copas.
+ */
+export function isGpEvaluatedForBadges(gp: GrandPrix): boolean {
+  if (gp.estado === "finalizado") return true;
+  const res = gp.resultados_oficiales;
+  return Boolean(res && res.p1 && res.p2 && res.p3);
+}
+
+function normalizeUpper(val?: string | null): string | null {
+  if (!val) return null;
+  const trimmed = String(val).trim().toUpperCase();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function normalizeListUpper(val: unknown): string[] {
+  return normalizeDriverList(val as any).map((d) => d.trim().toUpperCase()).filter(Boolean);
+}
+
 function extractPredictionData(userPrediction: UserRacePrediction) {
   const resp = (userPrediction.respuestas || userPrediction) as any;
 
-  const p1 = resp.p1 ? String(resp.p1).trim().toUpperCase() : null;
-  const p2 = resp.p2 ? String(resp.p2).trim().toUpperCase() : null;
-  const p3 = resp.p3 ? String(resp.p3).trim().toUpperCase() : null;
+  const q1 = normalizeListUpper(resp.q1).slice(0, 6);
+  const q2 = normalizeListUpper(resp.q2).slice(0, 6);
+  const q3 = normalizeListUpper(resp.q3).slice(0, 10);
+
+  const p1 = normalizeUpper(resp.p1);
+  const p2 = normalizeUpper(resp.p2);
+  const p3 = normalizeUpper(resp.p3);
 
   // Pole puede venir en resp.pole o como el primer clasificado de Q3 (q3[0])
-  let pole = resp.pole ? String(resp.pole).trim().toUpperCase() : null;
-  if (!pole && resp.q3) {
-    const q3List = normalizeDriverList(resp.q3);
-    if (q3List.length > 0 && q3List[0]) {
-      pole = q3List[0].toUpperCase();
-    }
-  }
+  const pole = normalizeUpper(resp.pole) || (q3.length > 0 ? q3[0] : null);
 
-  const piloto_del_dia = resp.piloto_del_dia
-    ? String(resp.piloto_del_dia).trim().toUpperCase()
-    : null;
-
-  const escuderia = resp.escuderia
-    ? String(resp.escuderia).trim().toUpperCase()
-    : null;
-
+  const piloto_del_dia = normalizeUpper(resp.piloto_del_dia);
+  const escuderia = normalizeUpper(resp.escuderia);
   const dnf = normalizeDnfCount(resp.dnf ?? resp.dnfCount);
 
   let posicion_colapinto: number | null = null;
-  if (
-    resp.posicion_colapinto !== undefined &&
-    resp.posicion_colapinto !== null
-  ) {
+  if (resp.posicion_colapinto !== undefined && resp.posicion_colapinto !== null) {
     const parsed = Number(resp.posicion_colapinto);
     if (!isNaN(parsed)) posicion_colapinto = parsed;
   }
 
-  const sprintPole = resp.sprintPole
-    ? String(resp.sprintPole).trim().toUpperCase()
-    : null;
-  const sprintP1 = resp.sprintP1
-    ? String(resp.sprintP1).trim().toUpperCase()
-    : null;
-  const sprintP2 = resp.sprintP2
-    ? String(resp.sprintP2).trim().toUpperCase()
-    : null;
-  const sprintP3 = resp.sprintP3
-    ? String(resp.sprintP3).trim().toUpperCase()
-    : null;
+  const sprintPole = normalizeUpper(resp.sprintPole);
+  const sprintP1 = normalizeUpper(resp.sprintP1);
+  const sprintP2 = normalizeUpper(resp.sprintP2);
+  const sprintP3 = normalizeUpper(resp.sprintP3);
 
-  const vuelta_rapida = resp.vuelta_rapida
-    ? String(resp.vuelta_rapida).trim().toUpperCase()
-    : null;
+  const hasAnyField = Boolean(
+    q1.length > 0 ||
+      q2.length > 0 ||
+      q3.length > 0 ||
+      p1 ||
+      p2 ||
+      p3 ||
+      pole ||
+      piloto_del_dia ||
+      escuderia ||
+      dnf !== null ||
+      posicion_colapinto !== null
+  );
 
   return {
+    q1,
+    q2,
+    q3,
     p1,
     p2,
     p3,
@@ -195,49 +211,27 @@ function extractPredictionData(userPrediction: UserRacePrediction) {
     escuderia,
     dnf,
     posicion_colapinto,
-    vuelta_rapida,
     sprintPole,
     sprintP1,
     sprintP2,
     sprintP3,
+    hasAnyField,
   };
 }
 
-/**
- * Extrae y normaliza los resultados oficiales de la carrera.
- */
 function extractOfficialData(officialResults: OfficialRaceResults) {
-  const p1 = officialResults.p1
-    ? String(officialResults.p1).trim().toUpperCase()
-    : null;
-  const p2 = officialResults.p2
-    ? String(officialResults.p2).trim().toUpperCase()
-    : null;
-  const p3 = officialResults.p3
-    ? String(officialResults.p3).trim().toUpperCase()
-    : null;
+  const q1 = normalizeListUpper(officialResults.q1).slice(0, 6);
+  const q2 = normalizeListUpper(officialResults.q2).slice(0, 6);
+  const q3 = normalizeListUpper(officialResults.q3).slice(0, 10);
 
-  let pole = officialResults.pole
-    ? String(officialResults.pole).trim().toUpperCase()
-    : null;
-  if (!pole && officialResults.q3) {
-    const q3List = normalizeDriverList(officialResults.q3);
-    if (q3List.length > 0 && q3List[0]) {
-      pole = q3List[0].toUpperCase();
-    }
-  }
+  const p1 = normalizeUpper(officialResults.p1);
+  const p2 = normalizeUpper(officialResults.p2);
+  const p3 = normalizeUpper(officialResults.p3);
 
-  const piloto_del_dia = officialResults.piloto_del_dia
-    ? String(officialResults.piloto_del_dia).trim().toUpperCase()
-    : null;
-
-  const escuderia = officialResults.escuderia
-    ? String(officialResults.escuderia).trim().toUpperCase()
-    : null;
-
-  const dnf = normalizeDnfCount(
-    officialResults.dnf ?? officialResults.dnfCount
-  );
+  const pole = normalizeUpper(officialResults.pole) || (q3.length > 0 ? q3[0] : null);
+  const piloto_del_dia = normalizeUpper(officialResults.piloto_del_dia);
+  const escuderia = normalizeUpper(officialResults.escuderia);
+  const dnf = normalizeDnfCount(officialResults.dnf ?? officialResults.dnfCount);
 
   let posicion_colapinto: number | null = null;
   if (
@@ -248,41 +242,26 @@ function extractOfficialData(officialResults: OfficialRaceResults) {
     if (!isNaN(parsed)) posicion_colapinto = parsed;
   }
 
-  // Lista de pilotos con DNF
   const rawDnfDrivers =
     officialResults.dnfDrivers ||
     officialResults.dnf_drivers ||
     (Array.isArray(officialResults.dnf) ? officialResults.dnf : []);
 
-  const dnfDrivers = normalizeDriverList(rawDnfDrivers).map((d) =>
-    d.toUpperCase()
-  );
-
-  // Si Colapinto abandonó oficialmente (posición 0), asegurar que figure en DNF drivers
+  const dnfDrivers = normalizeListUpper(rawDnfDrivers);
   if (posicion_colapinto === 0 && !dnfDrivers.includes("COL")) {
     dnfDrivers.push("COL");
   }
 
-  const vuelta_rapida = officialResults.vuelta_rapida
-    ? String(officialResults.vuelta_rapida).trim().toUpperCase()
-    : null;
-
   const isSprint = Boolean(officialResults.isSprint);
-
-  const sprintPole = officialResults.sprintPole
-    ? String(officialResults.sprintPole).trim().toUpperCase()
-    : null;
-  const sprintP1 = officialResults.sprintP1
-    ? String(officialResults.sprintP1).trim().toUpperCase()
-    : null;
-  const sprintP2 = officialResults.sprintP2
-    ? String(officialResults.sprintP2).trim().toUpperCase()
-    : null;
-  const sprintP3 = officialResults.sprintP3
-    ? String(officialResults.sprintP3).trim().toUpperCase()
-    : null;
+  const sprintPole = normalizeUpper(officialResults.sprintPole);
+  const sprintP1 = normalizeUpper(officialResults.sprintP1);
+  const sprintP2 = normalizeUpper(officialResults.sprintP2);
+  const sprintP3 = normalizeUpper(officialResults.sprintP3);
 
   return {
+    q1,
+    q2,
+    q3,
     p1,
     p2,
     p3,
@@ -292,7 +271,6 @@ function extractOfficialData(officialResults: OfficialRaceResults) {
     dnf,
     dnfDrivers,
     posicion_colapinto,
-    vuelta_rapida,
     isSprint,
     sprintPole,
     sprintP1,
@@ -301,66 +279,33 @@ function extractOfficialData(officialResults: OfficialRaceResults) {
   };
 }
 
-/**
- * Evalúa las 15 insignias para un usuario en una carrera y devuelve el progreso actualizado.
- *
- * @param officialResults Resultados oficiales reales de la carrera.
- * @param userPrediction Pronóstico enviado por el usuario.
- * @param currentProgress Objeto con el progreso actual de insignias (badges_progress).
- * @param options Opciones adicionales (driverTeamMap personalizado, historial de predicción previa, etc.)
- * @returns Nuevo objeto con los contadores de progreso actualizados (+1 o inicializados en 1).
- */
-export function evaluateRaceBadges(
-  officialResults: OfficialRaceResults,
-  userPrediction: UserRacePrediction,
-  currentProgress?: Record<string, number> | null,
-  options?: BadgeEvaluatorOptions
-): Record<string, number> {
-  const { detailed } = evaluateRaceBadgesDetailed(
-    officialResults,
-    userPrediction,
-    currentProgress,
-    options
-  );
-  return detailed.newProgress;
+function setsEqualExact(a: string[], b: string[], expectedSize: number): boolean {
+  const setA = new Set(a);
+  const setB = new Set(b);
+  if (setA.size !== expectedSize || setB.size !== expectedSize) return false;
+  return Array.from(setA).every((item) => setB.has(item));
+}
+
+function arraysEqualExact(a: string[], b: string[], expectedSize: number): boolean {
+  if (a.length !== expectedSize || b.length !== expectedSize) return false;
+  for (let i = 0; i < expectedSize; i++) {
+    if (!a[i] || a[i] !== b[i]) return false;
+  }
+  return true;
 }
 
 /**
- * Versión detallada que además devuelve la lista de insignias obtenidas en esta evaluación.
+ * Evalúa las copas de un único GP (sin contar rachas multi-GP ni Vuelta Rápida).
+ * Devuelve el mapa booleano de qué copas individuales se cumplieron en este GP.
  */
-export function evaluateRaceBadgesDetailed(
+export function evaluateSingleGpBadges(
   officialResults: OfficialRaceResults,
   userPrediction: UserRacePrediction,
-  currentProgress?: Record<string, number> | null,
   options?: BadgeEvaluatorOptions
-): {
-  detailed: {
-    newProgress: Record<string, number>;
-    awardedBadges: string[];
-    evaluations: Record<string, boolean>;
-  };
-} {
-  const updatedProgress: Record<string, number> = {
-    ...(currentProgress || {}),
-  };
-
-  const awardedBadges: string[] = [];
-  const evaluations: Record<string, boolean> = {};
-
-  if (!userPrediction || Object.keys(userPrediction).length === 0) {
-    return {
-      detailed: {
-        newProgress: updatedProgress,
-        awardedBadges,
-        evaluations,
-      },
-    };
-  }
-
+): Record<string, boolean> {
   const u = extractPredictionData(userPrediction);
   const o = extractOfficialData(officialResults);
 
-  // Mapeo de escuderías
   const driverToTeam: Record<string, string> = {
     ...DEFAULT_DRIVER_TEAM_MAP,
     ...(options?.driverTeamMap || {}),
@@ -371,271 +316,251 @@ export function evaluateRaceBadgesDetailed(
     return driverToTeam[driverId.toUpperCase()] || null;
   };
 
-  // Helper para verificar y otorgar una insignia
-  const applyBadge = (badgeKey: string, condition: boolean) => {
-    evaluations[badgeKey] = condition;
-    if (!condition) return;
-
-    awardedBadges.push(badgeKey);
-    const aliases = BADGE_ALIASES[badgeKey] || [badgeKey];
-
-    // Buscar el valor actual más alto entre los alias posibles
-    let currentVal = 0;
-    for (const alias of aliases) {
-      const v = updatedProgress[alias];
-      if (typeof v === "number" && !isNaN(v)) {
-        currentVal = Math.max(currentVal, v);
-      }
-    }
-
-    const nextVal = currentVal + 1;
-    for (const alias of aliases) {
-      updatedProgress[alias] = nextVal;
-    }
-  };
-
-  // -------------------------------------------------------------------------
-  // 1. ojo_clinico: prediction P1, P2, P3 coinciden exactamente con official
-  // -------------------------------------------------------------------------
-  const isOjoClinico = Boolean(
-    u.p1 &&
-      u.p2 &&
-      u.p3 &&
-      o.p1 &&
-      o.p2 &&
-      o.p3 &&
-      u.p1 === o.p1 &&
-      u.p2 === o.p2 &&
-      u.p3 === o.p3
+  // 1. Ojo Clínico: podio exacto P1, P2 y P3 en orden exacto
+  const ojo_clinico = Boolean(
+    u.p1 && u.p2 && u.p3 &&
+      o.p1 && o.p2 && o.p3 &&
+      u.p1 === o.p1 && u.p2 === o.p2 && u.p3 === o.p3
   );
-  applyBadge("ojo_clinico", isOjoClinico);
 
-  // -------------------------------------------------------------------------
-  // 2. estratega: prediction DriverOfDay y Constructor coinciden con official
-  // -------------------------------------------------------------------------
-  const isEstratega = Boolean(
-    u.piloto_del_dia &&
-      u.escuderia &&
-      o.piloto_del_dia &&
-      o.escuderia &&
-      u.piloto_del_dia === o.piloto_del_dia &&
-      u.escuderia === o.escuderia
+  // 2. El Estratega: DOTD y Escudería Ganadora en el mismo GP
+  const el_estratega = Boolean(
+    u.piloto_del_dia && o.piloto_del_dia && u.piloto_del_dia === o.piloto_del_dia &&
+      u.escuderia && o.escuderia && u.escuderia === o.escuderia
   );
-  applyBadge("estratega", isEstratega);
 
-  // -------------------------------------------------------------------------
-  // 3. asistencia_perfecta: Se suma +1 por haber enviado la predicción
-  // -------------------------------------------------------------------------
-  const isAsistenciaPerfecta = Boolean(
-    u.p1 ||
-      u.p2 ||
-      u.p3 ||
-      u.pole ||
-      u.piloto_del_dia ||
-      u.escuderia ||
-      u.dnf !== null ||
-      u.posicion_colapinto !== null
-  );
-  applyBadge("asistencia_perfecta", isAsistenciaPerfecta);
+  // 3. Asistencia Perfecta: cargar pronóstico en un GP de la temporada
+  const asistencia_perfecta = u.hasAnyField;
 
-  // -------------------------------------------------------------------------
-  // 4. oraculo_caos: prediction DNFs (cantidad) coincide con official DNFs
-  // -------------------------------------------------------------------------
-  const isOraculoCaos = Boolean(
+  // 4. Oráculo del Caos: acertar exactamente la cantidad de DNFs del GP
+  const oraculo_del_caos = Boolean(
     u.dnf !== null && o.dnf !== null && u.dnf === o.dnf
   );
-  applyBadge("oraculo_caos", isOraculoCaos);
 
-  // -------------------------------------------------------------------------
-  // 5. rey_sabado: prediction Pole coincide con official Pole
-  // -------------------------------------------------------------------------
-  const isReySabado = Boolean(
-    u.pole && o.pole && u.pole === o.pole
-  );
-  applyBadge("rey_sabado", isReySabado);
+  // 5. Rey del Sábado: acertar la Pole Position
+  const rey_del_sabado = Boolean(u.pole && o.pole && u.pole === o.pole);
 
-  // -------------------------------------------------------------------------
-  // 6. pulso_argento: prediction posición de Colapinto coincide con official
-  // -------------------------------------------------------------------------
-  const isPulsoArgento = Boolean(
+  // 6. Pulso Argento: acertar la posición final exacta de Franco Colapinto
+  const pulso_argento = Boolean(
     u.posicion_colapinto !== null &&
       o.posicion_colapinto !== null &&
       u.posicion_colapinto === o.posicion_colapinto
   );
-  applyBadge("pulso_argento", isPulsoArgento);
 
-  // -------------------------------------------------------------------------
-  // 7. contra_corriente: Un piloto en el podio (prediction) coincide con el
-  //    official, y no es de Red Bull, Mercedes, Ferrari ni McLaren.
-  // -------------------------------------------------------------------------
+  // 7. Contra la Corriente: acertar un piloto en el podio (cualquier puesto P1/P2/P3)
+  //    cuya escudería NO sea Red Bull, Ferrari, McLaren ni Mercedes
   const predPodium = [u.p1, u.p2, u.p3].filter(Boolean) as string[];
   const oficPodium = [o.p1, o.p2, o.p3].filter(Boolean) as string[];
-  const isContraCorriente = predPodium.some((driverId) => {
+  const contra_la_corriente = predPodium.some((driverId) => {
     if (!oficPodium.includes(driverId)) return false;
     const team = getTeam(driverId);
     return Boolean(team && !TOP_TEAMS.has(team));
   });
-  applyBadge("contra_corriente", isContraCorriente);
 
-  // -------------------------------------------------------------------------
-  // 8. pleno_perfecto: Acertó P1, P2, P3, Pole, DriverOfDay, Constructor,
-  //    DNFs y Colapinto.
-  // -------------------------------------------------------------------------
-  const isPlenoPerfecto = Boolean(
-    u.p1 &&
-      u.p2 &&
-      u.p3 &&
-      o.p1 &&
-      o.p2 &&
-      o.p3 &&
-      u.p1 === o.p1 &&
-      u.p2 === o.p2 &&
-      u.p3 === o.p3 &&
-      u.pole &&
-      o.pole &&
-      u.pole === o.pole &&
-      u.piloto_del_dia &&
-      o.piloto_del_dia &&
-      u.piloto_del_dia === o.piloto_del_dia &&
-      u.escuderia &&
-      o.escuderia &&
-      u.escuderia === o.escuderia &&
-      u.dnf !== null &&
-      o.dnf !== null &&
-      u.dnf === o.dnf &&
-      u.posicion_colapinto !== null &&
-      o.posicion_colapinto !== null &&
-      u.posicion_colapinto === o.posicion_colapinto
+  // 15. Maestro del Sprint: en fines de semana con isSprint === true, acertar Pole, P1, P2 y P3 (todos en orden)
+  const maestro_del_sprint = Boolean(
+    o.isSprint &&
+      u.sprintPole && o.sprintPole && u.sprintPole === o.sprintPole &&
+      u.sprintP1 && o.sprintP1 && u.sprintP1 === o.sprintP1 &&
+      u.sprintP2 && o.sprintP2 && u.sprintP2 === o.sprintP2 &&
+      u.sprintP3 && o.sprintP3 && u.sprintP3 === o.sprintP3
   );
-  applyBadge("pleno_perfecto", isPlenoPerfecto);
 
-  // -------------------------------------------------------------------------
-  // 9. fidelidad_absoluta: Mismo piloto ganador en 3 carreras consecutivas (+1)
-  // -------------------------------------------------------------------------
-  const prevP1 = options?.previousPrediction
-    ? extractPredictionData(options.previousPrediction).p1
-    : null;
-  const isFidelidadAbsoluta = Boolean(
-    options?.isFidelidadStreak ||
-      (prevP1 && u.p1 && u.p1 === prevP1)
+  // 8. Pleno Perfecto: acertar TODOS los puntos posibles en el fin de semana (100% de campos puntuables)
+  const q1Perfect = setsEqualExact(u.q1, o.q1, 6);
+  const q2Perfect = setsEqualExact(u.q2, o.q2, 6);
+  const q3Perfect = arraysEqualExact(u.q3, o.q3, 10);
+  const sprintPerfect = !o.isSprint || maestro_del_sprint;
+  const pleno_perfecto = Boolean(
+    q1Perfect &&
+      q2Perfect &&
+      q3Perfect &&
+      ojo_clinico &&
+      el_estratega &&
+      oraculo_del_caos &&
+      pulso_argento &&
+      sprintPerfect
   );
-  applyBadge("fidelidad_absoluta", isFidelidadAbsoluta);
 
-  // -------------------------------------------------------------------------
-  // 10. monopolio: P1 y P2 de la predicción son de la misma escudería y
-  //     acertó ambos.
-  // -------------------------------------------------------------------------
-  const teamP1 = getTeam(u.p1);
-  const teamP2 = getTeam(u.p2);
-  const isMonopolio = Boolean(
-    u.p1 &&
-      u.p2 &&
-      o.p1 &&
-      o.p2 &&
-      u.p1 === o.p1 &&
-      u.p2 === o.p2 &&
-      u.p1 !== u.p2 &&
-      teamP1 &&
-      teamP2 &&
-      teamP1 === teamP2
+  // 10. Monopolio: acertar el 1-2 de la misma escudería (en el resultado real P1 y P2 son de la misma escudería y el usuario acertó ese 1-2 exacto)
+  const teamOficP1 = getTeam(o.p1);
+  const teamOficP2 = getTeam(o.p2);
+  const monopolio = Boolean(
+    u.p1 && u.p2 && o.p1 && o.p2 &&
+      o.p1 !== o.p2 &&
+      teamOficP1 && teamOficP2 &&
+      teamOficP1 === teamOficP2 &&
+      u.p1 === o.p1 && u.p2 === o.p2
   );
-  applyBadge("monopolio", isMonopolio);
 
-  // -------------------------------------------------------------------------
-  // 11. el_mufa: El piloto elegido como P1 en la predicción aparece en el
-  //     arreglo de pilotos DNF oficiales.
-  // -------------------------------------------------------------------------
-  const isElMufa = Boolean(
-    u.p1 && o.dnfDrivers.includes(u.p1)
-  );
-  applyBadge("el_mufa", isElMufa);
+  // 11. El Mufa: el piloto elegido por el usuario como ganador (P1) abandona la carrera (DNF)
+  const el_mufa = Boolean(u.p1 && o.dnfDrivers.includes(u.p1));
 
-  // -------------------------------------------------------------------------
-  // 12. voto_popular: Piloto del Día pero no quedó en podio P1-P3 (+1)
-  // -------------------------------------------------------------------------
-  const isVotoPopular = Boolean(
-    u.piloto_del_dia &&
-      o.piloto_del_dia &&
+  // 12. Voto Popular: acertar DOTD cuando ese piloto NO terminó en el podio (no es P1, P2 ni P3)
+  const voto_popular = Boolean(
+    u.piloto_del_dia && o.piloto_del_dia &&
       u.piloto_del_dia === o.piloto_del_dia &&
       o.piloto_del_dia !== o.p1 &&
       o.piloto_del_dia !== o.p2 &&
       o.piloto_del_dia !== o.p3
   );
-  applyBadge("voto_popular", isVotoPopular);
 
-  // -------------------------------------------------------------------------
-  // 13. carrera_limpia: prediction DNFs es 0 y official DNFs es 0.
-  // -------------------------------------------------------------------------
-  const isCarreraLimpia = Boolean(
-    u.dnf === 0 && o.dnf === 0
-  );
-  applyBadge("carrera_limpia", isCarreraLimpia);
+  // 13. Carrera Limpia: acertar que hubo exactamente 0 DNFs en la carrera
+  const carrera_limpia = Boolean(u.dnf === 0 && o.dnf === 0);
 
-  // -------------------------------------------------------------------------
-  // 14. caos_ordenado: Los pilotos elegidos en P1, P2 y P3 son los correctos
-  //     (están en el podio oficial), pero en distinto orden.
-  // -------------------------------------------------------------------------
-  const predPodiumSet = new Set([u.p1, u.p2, u.p3].filter(Boolean));
-  const oficPodiumSet = new Set([o.p1, o.p2, o.p3].filter(Boolean));
-  const isSame3Drivers =
+  // 14. Caos Ordenado: acertar los 3 pilotos del podio pero en desorden (si están en orden exacto es Ojo Clínico, no Caos Ordenado)
+  const predPodiumSet = new Set(predPodium);
+  const oficPodiumSet = new Set(oficPodium);
+  const same3Drivers =
     predPodiumSet.size === 3 &&
     oficPodiumSet.size === 3 &&
-    Array.from(predPodiumSet).every((d) => oficPodiumSet.has(d as string));
-  const isExactOrder = Boolean(
-    u.p1 === o.p1 && u.p2 === o.p2 && u.p3 === o.p3
-  );
-  const isCaosOrdenado = Boolean(isSame3Drivers && !isExactOrder);
-  applyBadge("caos_ordenado", isCaosOrdenado);
-
-  // -------------------------------------------------------------------------
-  // 15. maestro_sprint: Si officialResults.isSprint es true, y acertó Pole,
-  //     P1, P2 y P3 (ya sea en sesión principal o sprint).
-  // -------------------------------------------------------------------------
-  const isSprintMatchStandard = Boolean(
-    u.pole &&
-      o.pole &&
-      u.pole === o.pole &&
-      u.p1 &&
-      o.p1 &&
-      u.p1 === o.p1 &&
-      u.p2 &&
-      o.p2 &&
-      u.p2 === o.p2 &&
-      u.p3 &&
-      o.p3 &&
-      u.p3 === o.p3
-  );
-  const isSprintMatchSprintSession = Boolean(
-    u.sprintPole &&
-      o.sprintPole &&
-      u.sprintPole === o.sprintPole &&
-      u.sprintP1 &&
-      o.sprintP1 &&
-      u.sprintP1 === o.sprintP1 &&
-      u.sprintP2 &&
-      o.sprintP2 &&
-      u.sprintP2 === o.sprintP2 &&
-      u.sprintP3 &&
-      o.sprintP3 &&
-      u.sprintP3 === o.sprintP3
-  );
-  const isMaestroSprint = Boolean(
-    o.isSprint && (isSprintMatchStandard || isSprintMatchSprintSession)
-  );
-  applyBadge("maestro_sprint", isMaestroSprint);
-
-  // -------------------------------------------------------------------------
-  // 16. vueltas_perfectas: Vuelta Perfecta (40 pts en Vuelta Rápida) (+1)
-  // -------------------------------------------------------------------------
-  if (options?.vueltaPerfectaEarned) {
-    applyBadge("vueltas_perfectas", true);
-  }
+    Array.from(predPodiumSet).every((d) => oficPodiumSet.has(d));
+  const caos_ordenado = Boolean(same3Drivers && !ojo_clinico);
 
   return {
-    detailed: {
-      newProgress: updatedProgress,
-      awardedBadges,
-      evaluations,
-    },
+    ojo_clinico,
+    el_estratega,
+    asistencia_perfecta,
+    oraculo_del_caos,
+    rey_del_sabado,
+    pulso_argento,
+    contra_la_corriente,
+    pleno_perfecto,
+    monopolio,
+    el_mufa,
+    voto_popular,
+    carrera_limpia,
+    caos_ordenado,
+    maestro_del_sprint,
+  };
+}
+
+export interface SeasonBadgesEvaluationResult {
+  progress: Record<string, number>;
+  awardedByGp: Record<string, string[]>;
+  fidelidadCurrentStreak: number;
+}
+
+/**
+ * Motor idempotente de Temporada 2027:
+ * Recalcula desde cero el progreso de las 16 copas de UN usuario recorriendo
+ * cronológicamente por `ronda` (1..24) sus predicciones sobre GPs 2027 finalizados
+ * (o con resultados oficiales cargados), más sus Vueltas Perfectas (40/40) de 2027.
+ *
+ * Garantías:
+ * - 100% independiente por jugador (solo evalúa `userPredictions` de ese usuario).
+ * - Idempotente: volver a guardar resultados de cualquier GP produce exactamente el mismo resultado.
+ * - Fidelidad Absoluta con bloques no superpuestos de 3 carreras consecutivas.
+ */
+export function evaluateUserSeasonBadges(
+  allGps: GrandPrix[],
+  userPredictions: Prediccion[],
+  perfectLaps2027: number,
+  options?: BadgeEvaluatorOptions
+): SeasonBadgesEvaluationResult {
+  const progress: Record<string, number> = {};
+  CANONICAL_BADGE_IDS.forEach((id) => {
+    progress[id] = 0;
+  });
+
+  const awardedByGp: Record<string, string[]> = {};
+
+  // 1. Filtrar solo GPs de la Temporada 2027 y ordenarlos cronológicamente por ronda (1..24)
+  const season2027Gps = allGps
+    .filter((gp) => isSeason2027Gp(gp))
+    .sort(
+      (a, b) =>
+        (a.ronda ?? 999) - (b.ronda ?? 999) ||
+        new Date(a.qualyStartTime || 0).getTime() -
+          new Date(b.qualyStartTime || 0).getTime()
+    );
+
+  // Indexar las predicciones del usuario por grand_prix_id
+  const predByGpId = new Map<string, Prediccion>();
+  userPredictions.forEach((p) => {
+    if (p && p.grand_prix_id) {
+      predByGpId.set(p.grand_prix_id, p);
+    }
+  });
+
+  // 2. Determinar el rango de GPs evaluados (finalizados o con resultados_oficiales cargados)
+  const evaluatedGps = season2027Gps.filter((gp) => isGpEvaluatedForBadges(gp));
+
+  // Variables para Fidelidad Absoluta (bloques no superpuestos de 3 carreras consecutivas en orden de ronda)
+  let streakDriver: string | null = null;
+  let streakCount = 0;
+
+  // Para detectar ausencias en rondas intermedias entre GPs finalizados, recorremos todos los GPs 2027
+  // hasta la última ronda finalizada (inclusive).
+  const maxEvaluatedRound =
+    evaluatedGps.length > 0
+      ? Math.max(...evaluatedGps.map((g) => g.ronda ?? 0))
+      : 0;
+
+  for (const gp of season2027Gps) {
+    const gpRound = gp.ronda ?? 0;
+    const isEvaluated = isGpEvaluatedForBadges(gp);
+    const pred = predByGpId.get(gp.id);
+
+    // Evaluar fidelidad_absoluta solo hasta la última ronda disputada/finalizada
+    let earnedFidelidadThisGp = false;
+    if (gpRound <= maxEvaluatedRound && isEvaluated) {
+      const predP1 = pred ? extractPredictionData(pred).p1 : null;
+      if (!predP1) {
+        // Faltó a la carrera o no eligió P1 -> la racha vuelve a 0
+        streakDriver = null;
+        streakCount = 0;
+      } else if (predP1 === streakDriver) {
+        streakCount += 1;
+        if (streakCount === 3) {
+          progress.fidelidad_absoluta += 1;
+          earnedFidelidadThisGp = true;
+          // Reiniciar racha para el siguiente bloque no superpuesto
+          streakDriver = null;
+          streakCount = 0;
+        }
+      } else {
+        // Cambió de piloto -> racha pasa a 1 con el nuevo piloto
+        streakDriver = predP1;
+        streakCount = 1;
+      }
+    }
+
+    if (!isEvaluated || !pred) {
+      continue;
+    }
+
+    const official: OfficialRaceResults = {
+      ...(gp.resultados_oficiales || {}),
+      p1: gp.resultados_oficiales?.p1 ?? null,
+      p2: gp.resultados_oficiales?.p2 ?? null,
+      p3: gp.resultados_oficiales?.p3 ?? null,
+      isSprint: Boolean(gp.isSprint),
+    };
+
+    const singleEval = evaluateSingleGpBadges(official, pred, options);
+    const awardedHere: string[] = [];
+
+    for (const [badgeId, earned] of Object.entries(singleEval)) {
+      if (earned) {
+        progress[badgeId] = (progress[badgeId] || 0) + 1;
+        awardedHere.push(badgeId);
+      }
+    }
+
+    if (earnedFidelidadThisGp) {
+      awardedHere.push("fidelidad_absoluta");
+    }
+
+    awardedByGp[gp.id] = awardedHere;
+  }
+
+  // 16. Vuelta Perfecta (40/40) de la Temporada 2027
+  progress.vueltas_perfectas = Math.max(0, Math.floor(Number(perfectLaps2027) || 0));
+
+  return {
+    progress,
+    awardedByGp,
+    fidelidadCurrentStreak: streakCount,
   };
 }

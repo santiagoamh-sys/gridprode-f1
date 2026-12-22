@@ -3,9 +3,10 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/lib/firebase/config";
-import { doc, onSnapshot, collection, query, where, getDocs, updateDoc } from "firebase/firestore";
+import { doc, onSnapshot, collection, query, where, getDocs } from "firebase/firestore";
 import { useF1Data } from "@/context/F1DataContext";
 import { Prediccion } from "@/types/f1";
+import { evaluateUserSeasonBadges } from "@/utils/badgeEvaluator";
 import {
   BADGES_DATA,
   BadgeDefinition,
@@ -42,18 +43,16 @@ export const Premios: React.FC = () => {
   const { grandPrixList, allGrandPrixList } = useF1Data();
   const [liveBadgesProgress, setLiveBadgesProgress] = useState<Record<string, number> | null>(null);
   const [userPredictions, setUserPredictions] = useState<Prediccion[]>([]);
-  const [consecutiveStreak, setConsecutiveStreak] = useState<number>(0);
   const [loadingPredictions, setLoadingPredictions] = useState<boolean>(true);
   const [activeFilter, setActiveFilter] = useState<FilterCategory>("todos");
   const [searchQuery, setSearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [selectedBadge, setSelectedBadge] = useState<SelectedBadgeItem | null>(null);
 
-  // Consulta a la colección predicciones filtrando estrictamente por el usuario autenticado
-  const fetchUserPredictionsAndCalculateStreak = async () => {
+  // Consulta a la colección predicciones filtrando estrictamente por el usuario autenticado (100% independiente por jugador)
+  const fetchUserPredictions = async () => {
     if (!db || !user?.uid) {
       setUserPredictions([]);
-      setConsecutiveStreak(0);
       setLoadingPredictions(false);
       return;
     }
@@ -62,8 +61,6 @@ export const Premios: React.FC = () => {
       setLoadingPredictions(true);
       const predsRef = collection(db, "predicciones");
 
-      // Filtrado Obligatorio por Usuario: incluye estrictamente where('userId', '==', user.uid)
-      // y where('usuario_id', '==', user.uid) para asegurar compatibilidad total
       const qUserId = query(predsRef, where("userId", "==", user.uid));
       const qUsuarioId = query(predsRef, where("usuario_id", "==", user.uid));
 
@@ -76,53 +73,7 @@ export const Premios: React.FC = () => {
       snapUserId?.docs.forEach((d) => predsMap.set(d.id, d.data() as Prediccion));
       snapUsuarioId?.docs.forEach((d) => predsMap.set(d.id, d.data() as Prediccion));
 
-      const userPreds = Array.from(predsMap.values());
-      setUserPredictions(userPreds);
-
-      // Asistencia Perfecta: Ordena las predicciones del usuario por ronda/fecha.
-      // Implementa un contador que sume participaciones consecutivas y se reinicie a 0 si detecta que el usuario no pronosticó en un GP finalizado.
-      const gpList =
-        grandPrixList && grandPrixList.length > 0 ? grandPrixList : allGrandPrixList;
-      const sortedGps = [...gpList].sort(
-        (a, b) =>
-          (a.ronda || 0) - (b.ronda || 0) ||
-          new Date(a.qualyStartTime || 0).getTime() -
-            new Date(b.qualyStartTime || 0).getTime()
-      );
-
-      const userPredsByGpId = new Set(userPreds.map((p) => p.grand_prix_id));
-      const nowMs = Date.now();
-      let streak = 0;
-
-      for (const gp of sortedGps) {
-        const gpTime = new Date(gp.carreraStartTime || gp.qualyStartTime).getTime();
-        const isFinished =
-          gp.estado === "finalizado" ||
-          (gpTime > 0 && gpTime + 6 * 3600 * 1000 < nowMs);
-        const hasPred = userPredsByGpId.has(gp.id);
-
-        if (isFinished) {
-          if (hasPred) {
-            streak++;
-          } else {
-            // Se reinicia a 0 si detecta que el usuario no pronosticó en un GP finalizado
-            streak = 0;
-          }
-        } else if (hasPred) {
-          // Si la carrera aún no finalizó (en curso o próxima) pero el usuario ya pronosticó, suma a la racha
-          streak++;
-        }
-      }
-
-      setConsecutiveStreak(streak);
-
-      // Sincronizar en Firestore para mantener coherencia en todo el perfil
-      const userRef = doc(db, "users", user.uid);
-      updateDoc(userRef, {
-        "badges_progress.asistencia_perfecta": streak,
-      }).catch((err) => {
-        console.warn("No se pudo actualizar badges_progress.asistencia_perfecta en Firestore:", err);
-      });
+      setUserPredictions(Array.from(predsMap.values()));
     } catch (err) {
       console.error("Error al obtener predicciones del usuario para trofeos:", err);
     } finally {
@@ -131,10 +82,11 @@ export const Premios: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchUserPredictionsAndCalculateStreak();
-  }, [user?.uid, grandPrixList, allGrandPrixList]);
+    fetchUserPredictions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid]);
 
-  // Escuchar actualizaciones en tiempo real de Firestore para badges_progress si el usuario está autenticado
+  // Escuchar actualizaciones en tiempo real de Firestore para badges_progress del usuario autenticado
   useEffect(() => {
     if (!db || !user?.uid) return;
 
@@ -146,14 +98,7 @@ export const Premios: React.FC = () => {
           const data = docSnap.data();
           if (data) {
             const rawProgress = (data.badges_progress || {}) as Record<string, number>;
-            const perfectLaps =
-              typeof data.vueltasPerfectas === "number"
-                ? data.vueltasPerfectas
-                : rawProgress.vueltas_perfectas ?? 0;
-            setLiveBadgesProgress({
-              ...rawProgress,
-              vueltas_perfectas: Math.max(rawProgress.vueltas_perfectas ?? 0, perfectLaps),
-            });
+            setLiveBadgesProgress(rawProgress);
           }
         }
       },
@@ -165,42 +110,30 @@ export const Premios: React.FC = () => {
     return () => unsubscribe();
   }, [user?.uid]);
 
-  // Consumir badges_progress desde el Auth Context (con fallback a la escucha en vivo),
-  // aplicando estrictamente el cálculo real de asistencia_perfecta y suprimiendo mocks
+  // Recálculo determinista e idempotente de las 16 copas para el usuario actual en Temporada 2027
   const currentBadgesProgress: Record<string, number> = useMemo(() => {
-    const base = liveBadgesProgress || profile?.badges_progress || {};
-    const perfectLaps =
-      typeof profile?.vueltasPerfectas === "number"
-        ? profile.vueltasPerfectas
-        : base.vueltas_perfectas ?? 0;
+    const stored = liveBadgesProgress || profile?.badges_progress || {};
+    const perfectLaps2027 = Number(stored.vueltas_perfectas) || 0;
+    const gpSource =
+      allGrandPrixList && allGrandPrixList.length > 0
+        ? allGrandPrixList
+        : grandPrixList;
 
-    const realBadges: Record<string, number> = {
-      ...base,
-      vueltas_perfectas: Math.max(base.vueltas_perfectas ?? 0, perfectLaps),
-      asistencia_perfecta: consecutiveStreak,
-    };
+    const { progress } = evaluateUserSeasonBadges(
+      gpSource,
+      userPredictions,
+      perfectLaps2027
+    );
 
-    // Datos Reales: Elimina cualquier progreso hardcodeado o mock y utiliza la longitud real del array de predicciones filtradas
-    if (userPredictions.length === 0) {
-      realBadges.asistencia_perfecta = 0;
-      realBadges.ojo_clinico = 0;
-      realBadges.el_estratega = 0;
-      realBadges.oraculo_del_caos = 0;
-      realBadges.rey_del_sabado = 0;
-      realBadges.pulso_argento = 0;
-      realBadges.contra_la_corriente = 0;
-      realBadges.pleno_perfecto = 0;
-    }
-
-    return realBadges;
-  }, [liveBadgesProgress, profile?.badges_progress, profile?.vueltasPerfectas, consecutiveStreak, userPredictions.length]);
+    return progress;
+  }, [liveBadgesProgress, profile?.badges_progress, allGrandPrixList, grandPrixList, userPredictions]);
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
     try {
       await Promise.all([
         refreshProfile(),
-        fetchUserPredictionsAndCalculateStreak(),
+        fetchUserPredictions(),
       ]);
     } catch (err) {
       console.error("Error al refrescar perfil:", err);
@@ -245,15 +178,15 @@ export const Premios: React.FC = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedBadge]);
 
-  // Estadísticas globales del usuario
+  // Estadísticas globales del usuario (solo cuenta como desbloqueado al alcanzar Bronce o superior)
   const stats = useMemo(() => {
     let unlocked = 0;
     let oroCount = 0;
     let plataCount = 0;
     let bronceCount = 0;
 
-    badgeCardItems.forEach(({ rawValue, progressInfo }) => {
-      if (rawValue > 0) unlocked++;
+    badgeCardItems.forEach(({ progressInfo }) => {
+      if (!progressInfo.isLocked) unlocked++;
       if (progressInfo.tier === "oro") oroCount++;
       else if (progressInfo.tier === "plata") plataCount++;
       else if (progressInfo.tier === "bronce") bronceCount++;
@@ -270,7 +203,7 @@ export const Premios: React.FC = () => {
 
   // Filtrado de insignias por categoría y búsqueda
   const filteredBadges = useMemo(() => {
-    return badgeCardItems.filter(({ badge, rawValue, progressInfo }) => {
+    return badgeCardItems.filter(({ badge, progressInfo }) => {
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         const matchesName = badge.nombre.toLowerCase().includes(query);
@@ -279,8 +212,8 @@ export const Premios: React.FC = () => {
         if (!matchesName && !matchesDesc && !matchesCat) return false;
       }
 
-      if (activeFilter === "desbloqueados") return rawValue > 0;
-      if (activeFilter === "bloqueados") return rawValue === 0;
+      if (activeFilter === "desbloqueados") return !progressInfo.isLocked;
+      if (activeFilter === "bloqueados") return progressInfo.isLocked;
       if (activeFilter === "oro") return progressInfo.tier === "oro";
       if (activeFilter === "plata") return progressInfo.tier === "plata";
       if (activeFilter === "bronce") return progressInfo.tier === "bronce";
@@ -476,18 +409,17 @@ const CompactTrophyCard: React.FC<CompactTrophyCardProps> = ({
   progressInfo,
   onClick,
 }) => {
-  const isZero = rawValue === 0;
-  const { tier, color } = progressInfo;
+  const { tier, isLocked } = progressInfo;
 
-  // Lógica de borde y resplandor según nivel
+  // Lógica de borde y resplandor según nivel (sin estado intermedio desbloqueado)
   const cardStyle = useMemo(() => {
-    if (isZero) {
+    if (isLocked) {
       return {
         borderClass: "border border-[#2D2D38]",
-        bgClass: "bg-[#161622]/55 opacity-60 hover:opacity-90",
+        bgClass: "bg-[#161622]/55 opacity-65 hover:opacity-95",
         shadow: "none",
         radial: "none",
-        barColor: "#4B4B58",
+        barColor: rawValue > 0 ? "#6B7280" : "#4B4B58",
       };
     }
     if (tier === "oro") {
@@ -508,24 +440,14 @@ const CompactTrophyCard: React.FC<CompactTrophyCardProps> = ({
         barColor: "#c0c0c0",
       };
     }
-    if (tier === "bronce") {
-      return {
-        borderClass: "border-2 border-[#cd7f32]",
-        bgClass: "bg-[#1D1D2B]/90",
-        shadow: "0 0 18px rgba(205, 127, 50, 0.38), inset 0 0 12px rgba(205, 127, 50, 0.06)",
-        radial: "radial-gradient(ellipse at 50% 20%, rgba(205, 127, 50, 0.18), transparent 70%)",
-        barColor: "#cd7f32",
-      };
-    }
-    // En progreso hacia bronce
     return {
-      borderClass: "border border-[#3E3E50]",
-      bgClass: "bg-[#181824]/85",
-      shadow: "0 0 12px rgba(156, 163, 175, 0.18)",
-      radial: "radial-gradient(ellipse at 50% 20%, rgba(156, 163, 175, 0.12), transparent 70%)",
-      barColor: "#9CA3AF",
+      borderClass: "border-2 border-[#cd7f32]",
+      bgClass: "bg-[#1D1D2B]/90",
+      shadow: "0 0 18px rgba(205, 127, 50, 0.38), inset 0 0 12px rgba(205, 127, 50, 0.06)",
+      radial: "radial-gradient(ellipse at 50% 20%, rgba(205, 127, 50, 0.18), transparent 70%)",
+      barColor: "#cd7f32",
     };
-  }, [isZero, tier]);
+  }, [isLocked, tier, rawValue]);
 
   return (
     <button
@@ -549,8 +471,8 @@ const CompactTrophyCard: React.FC<CompactTrophyCardProps> = ({
         />
       )}
 
-      {/* Candado sutil posicionado de forma absoluta en la esquina superior derecha */}
-      {isZero && (
+      {/* Candado sutil mientras el trofeo permanezca bloqueado (valor < umbral de Bronce) */}
+      {isLocked && (
         <div className="absolute top-2.5 right-2.5 z-20 w-6 h-6 rounded-lg bg-black/60 border border-[#2D2D38] flex items-center justify-center text-[#A1A1AA] shadow-md backdrop-blur-sm">
           <Lock className="w-3.5 h-3.5 text-[#A1A1AA]" />
         </div>
@@ -561,26 +483,24 @@ const CompactTrophyCard: React.FC<CompactTrophyCardProps> = ({
         <span className="text-[9px] font-bold text-[#71717A] tracking-wider uppercase truncate max-w-[75px]">
           {badge.categoria}
         </span>
-        {!isZero && (
+        {!isLocked && (
           tier === "oro" ? (
             <span className="w-2.5 h-2.5 rounded-full bg-[#ffd700] shadow-[0_0_8px_#ffd700]" />
           ) : tier === "plata" ? (
             <span className="w-2.5 h-2.5 rounded-full bg-[#c0c0c0] shadow-[0_0_8px_#c0c0c0]" />
-          ) : tier === "bronce" ? (
-            <span className="w-2.5 h-2.5 rounded-full bg-[#cd7f32] shadow-[0_0_8px_#cd7f32]" />
           ) : (
-            <span className="w-2 h-2 rounded-full bg-[#9CA3AF]" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#cd7f32] shadow-[0_0_8px_#cd7f32]" />
           )
         )}
       </div>
 
-      {/* Protagonista: Ícono Tematizado Grande y Centrado (con filtro silueta si está bloqueado) */}
+      {/* Protagonista: Ícono Tematizado Grande y Centrado (silueta bloqueada si aún no alcanza Bronce) */}
       <div
         className={`my-auto relative flex items-center justify-center transition-transform duration-300 group-hover:scale-110 ${
-          isZero ? "grayscale opacity-40 brightness-50" : ""
+          isLocked ? "grayscale opacity-40 brightness-50" : ""
         }`}
         style={
-          isZero
+          isLocked
             ? {
                 filter: "grayscale(100%) brightness(0.5)",
                 opacity: 0.4,
@@ -591,19 +511,26 @@ const CompactTrophyCard: React.FC<CompactTrophyCardProps> = ({
         <ThemedTrophy
           badgeId={badge.id}
           tier={tier}
-          isZero={isZero}
+          isZero={isLocked}
           className="w-16 h-16 sm:w-20 sm:h-20"
         />
       </div>
 
-      {/* Nombre del Premio y Barra Fina Discreta */}
-      <div className="w-full z-10 space-y-1.5 pt-1">
+      {/* Nombre del Premio, Progreso Numérico hacia el siguiente nivel y Barra Fina */}
+      <div className="w-full z-10 space-y-1 pt-1">
         <p
           className={`text-xs sm:text-[13px] font-black leading-tight tracking-tight truncate ${
-            isZero ? "text-[#8E8E93]" : "text-white group-hover:text-amber-300"
+            isLocked ? "text-[#8E8E93]" : "text-white group-hover:text-amber-300"
           } transition-colors`}
         >
           {badge.nombre}
+        </p>
+
+        <p className="text-[10px] font-mono font-bold text-[#8E8E93]">
+          {progressInfo.currentValue} / {progressInfo.targetValue}{" "}
+          <span className="text-[9px] font-sans uppercase text-[#71717A]">
+            {tier === "oro" ? "Oro" : progressInfo.nextTierName}
+          </span>
         </p>
 
         {/* Barra de progreso muy fina y discreta */}
@@ -611,9 +538,9 @@ const CompactTrophyCard: React.FC<CompactTrophyCardProps> = ({
           <div
             className="h-full rounded-full transition-all duration-500"
             style={{
-              width: `${Math.max(3, progressInfo.progressPercent)}%`,
+              width: `${progressInfo.progressPercent}%`,
               backgroundColor: cardStyle.barColor,
-              boxShadow: !isZero ? `0 0 6px ${cardStyle.barColor}` : "none",
+              boxShadow: !isLocked ? `0 0 6px ${cardStyle.barColor}` : "none",
             }}
           />
         </div>
@@ -640,27 +567,20 @@ interface TrophyDetailModalProps {
 
 const TrophyDetailModal: React.FC<TrophyDetailModalProps> = ({ item, onClose }) => {
   const { badge, rawValue, progressInfo } = item;
-  const isZero = rawValue === 0;
-  const { tier, color } = progressInfo;
+  const { tier, color, isLocked } = progressInfo;
 
   // Texto explicativo exacto de los requisitos faltantes
   const requirementNotice = useMemo(() => {
     const { bronce, plata, oro } = badge.umbrales;
 
-    if (isZero) {
-      return {
-        headline: "Trofeo Bloqueado",
-        message: `Actualmente tienes 0 aciertos. Necesitas sumar ${bronce} para desbloquear tu primera copa de Bronce.`,
-        neededText: `Faltan ${bronce} aciertos para Bronce`,
-        targetLabel: `0 / ${bronce}`,
-      };
-    }
-
-    if (rawValue < bronce) {
+    if (isLocked) {
       const remaining = bronce - rawValue;
       return {
-        headline: "En Camino a Bronce",
-        message: `Has conseguido ${rawValue} de los ${bronce} aciertos necesarios para forjar este trofeo en Bronce.`,
+        headline: "Trofeo Bloqueado",
+        message:
+          rawValue === 0
+            ? `Actualmente tienes 0 aciertos. Necesitas sumar ${bronce} para desbloquear tu primera copa de Bronce.`
+            : `Llevas ${rawValue} de ${bronce} aciertos. El trofeo permanece bloqueado hasta alcanzar los ${bronce} aciertos requeridos para Bronce.`,
         neededText: `Faltan ${remaining} ${remaining === 1 ? "acierto" : "aciertos"} para Bronce`,
         targetLabel: `${rawValue} / ${bronce}`,
       };
@@ -692,20 +612,18 @@ const TrophyDetailModal: React.FC<TrophyDetailModalProps> = ({ item, onClose }) 
       neededText: "¡Objetivo 100% completado!",
       targetLabel: `${rawValue} / ${oro}`,
     };
-  }, [badge.umbrales, rawValue, isZero]);
+  }, [badge.umbrales, rawValue, isLocked]);
 
   // Color de borde y glow del modal acorde al nivel
-  const modalBorderColor = isZero
+  const modalBorderColor = isLocked
     ? "#3F3F46"
     : tier === "oro"
     ? "#ffd700"
     : tier === "plata"
     ? "#c0c0c0"
-    : tier === "bronce"
-    ? "#cd7f32"
-    : "#71717A";
+    : "#cd7f32";
 
-  const modalShadow = isZero
+  const modalShadow = isLocked
     ? "0 25px 60px rgba(0, 0, 0, 0.8)"
     : `0 0 40px ${color}40, 0 25px 60px rgba(0, 0, 0, 0.8)`;
 
@@ -741,10 +659,10 @@ const TrophyDetailModal: React.FC<TrophyDetailModalProps> = ({ item, onClose }) 
         <div className="flex flex-col items-center text-center space-y-3 pt-2">
           <div
             className={`relative ${
-              isZero ? "grayscale opacity-50 brightness-75" : ""
+              isLocked ? "grayscale opacity-50 brightness-75" : ""
             }`}
             style={
-              isZero
+              isLocked
                 ? {
                     filter: "grayscale(100%) brightness(0.65)",
                     opacity: 0.5,
@@ -755,14 +673,14 @@ const TrophyDetailModal: React.FC<TrophyDetailModalProps> = ({ item, onClose }) 
             <ThemedTrophy
               badgeId={badge.id}
               tier={tier}
-              isZero={isZero}
+              isZero={isLocked}
               className="w-28 h-28 sm:w-36 sm:h-36 drop-shadow-2xl"
             />
           </div>
 
           {/* Chip de Estado / Nivel */}
           <div>
-            {isZero ? (
+            {isLocked ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-[#252533] border border-[#3F3F46] text-[#8E8E93]">
                 <Lock className="w-3.5 h-3.5 text-[#71717A]" />
                 Bloqueado
@@ -777,15 +695,10 @@ const TrophyDetailModal: React.FC<TrophyDetailModalProps> = ({ item, onClose }) 
                 <Medal className="w-3.5 h-3.5 text-[#c0c0c0]" />
                 Nivel Plata
               </span>
-            ) : tier === "bronce" ? (
+            ) : (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-[#cd7f32]/15 border border-[#cd7f32] text-[#cd7f32] shadow-[0_0_12px_rgba(205,127,50,0.3)]">
                 <Medal className="w-3.5 h-3.5 text-[#cd7f32]" />
                 Nivel Bronce
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-[#252533] border border-[#3E3E50] text-[#9CA3AF]">
-                <Target className="w-3.5 h-3.5 text-[#9CA3AF]" />
-                En Progreso
               </span>
             )}
           </div>
@@ -810,7 +723,7 @@ const TrophyDetailModal: React.FC<TrophyDetailModalProps> = ({ item, onClose }) 
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
               {requirementNotice.headline}
             </span>
-            <span className="font-black text-[#8E8E93]" style={{ color: !isZero ? color : undefined }}>
+            <span className="font-black text-[#8E8E93]" style={{ color: !isLocked ? color : undefined }}>
               {requirementNotice.targetLabel}
             </span>
           </div>
@@ -822,7 +735,7 @@ const TrophyDetailModal: React.FC<TrophyDetailModalProps> = ({ item, onClose }) 
           {/* Barra de progreso */}
           <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-[11px] font-semibold text-[#8E8E93]">
-              <span style={{ color: !isZero ? color : undefined }}>
+              <span style={{ color: !isLocked ? color : undefined }}>
                 {requirementNotice.neededText}
               </span>
               <span>{progressInfo.progressPercent}%</span>
@@ -831,9 +744,9 @@ const TrophyDetailModal: React.FC<TrophyDetailModalProps> = ({ item, onClose }) 
               <div
                 className="h-full rounded-full transition-all duration-500 ease-out"
                 style={{
-                  width: `${Math.max(4, progressInfo.progressPercent)}%`,
-                  backgroundColor: isZero ? "#4B4B58" : color,
-                  boxShadow: !isZero ? `0 0 10px ${color}` : "none",
+                  width: `${progressInfo.progressPercent}%`,
+                  backgroundColor: isLocked ? "#6B7280" : color,
+                  boxShadow: !isLocked ? `0 0 10px ${color}` : "none",
                 }}
               />
             </div>

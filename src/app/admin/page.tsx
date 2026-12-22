@@ -493,11 +493,13 @@ function AdminPanelContent({
 
       // 2. Ejecutar automáticamente la lógica de premios e insignias individuales
       const officialPayload: OfficialRaceResults = {
+        q1: q1Slots.filter(Boolean),
+        q2: q2Slots.filter(Boolean),
+        q3: q3Slots.filter(Boolean),
         p1,
         p2,
         p3,
         pole: finalPole,
-        q3: q3Slots.filter(Boolean),
         piloto_del_dia: pilotoDelDia,
         escuderia: escuderiaGanadora,
         dnf: dnfDrivers.length,
