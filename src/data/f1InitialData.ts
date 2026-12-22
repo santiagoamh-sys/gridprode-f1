@@ -57,9 +57,8 @@ const createEmptyResultados = (isSprint: boolean): ResultadosOficiales => ({
 const F1_TRACK_ICON =
   "https://media.formula1.com/image/upload/f_auto,q_auto/content/dam/fom-website/2018-redesign-assets/Track%20icons%204x3/";
 
-// Temporada 2027: 23 íconos verificados (HTTP 200) en el CDN oficial de F1.
-// Madrid (Madring) aún no tiene ícono oficial ("Spain.png" es el trazado de Barcelona),
-// por eso usa un fallback SVG local limpio.
+// Temporada 2027: 23 íconos verificados (HTTP 200) en el CDN oficial de F1 y
+// silueta vectorial oficial del Circuito de Madring (Madrid) en /circuits/madring.svg.
 export const CIRCUIT_IMAGES: Record<string, string> = {
   "gp-bahrein-2027": `${F1_TRACK_ICON}Bahrain.png`,
   "gp-arabia-saudita-2027": `${F1_TRACK_ICON}Saudi%20Arabia.png`,
