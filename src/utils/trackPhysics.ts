@@ -41,7 +41,8 @@ export function computeCurvatureSpeedProfile(
   pathEl: SVGPathElement,
   lapDurationMs: number = 10000,
   sampleCount: number = 600,
-  startProgress: number = 0
+  startProgress: number = 0,
+  reverse: boolean = false
 ): CurvatureSpeedProfile {
   const totalLength = pathEl.getTotalLength();
   if (!totalLength || totalLength <= 0) {
@@ -164,8 +165,8 @@ export function computeCurvatureSpeedProfile(
 
   let rawTotalTime = 0;
   for (let i = 0; i < N; i++) {
-    const currIdx = (startIdx + i) % N;
-    const nextIdx = (startIdx + i + 1) % N;
+    const currIdx = reverse ? (startIdx - i + N) % N : (startIdx + i) % N;
+    const nextIdx = reverse ? (startIdx - i - 1 + N) % N : (startIdx + i + 1) % N;
     const avgSpeed = (speeds[currIdx] + speeds[nextIdx]) / 2;
     const dt = dsNorm / Math.max(0.05, avgSpeed);
     rawTotalTime += dt;

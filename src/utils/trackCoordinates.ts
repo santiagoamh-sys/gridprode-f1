@@ -5,6 +5,26 @@
  */
 
 import { INITIAL_GRAND_PRIX } from "@/data/f1InitialData";
+import { CIRCUIT_SVG_VECTORS_2027 } from "@/data/circuitPaths2027";
+
+export type TrackDirection = "clockwise" | "counterclockwise";
+
+export function normalizeTrackDirection(
+  dir?: string | null
+): TrackDirection {
+  if (!dir) return "clockwise";
+  const lower = dir.toLowerCase();
+  if (lower === "counterclockwise" || lower === "antihorario") {
+    return "counterclockwise";
+  }
+  return "clockwise";
+}
+
+export function formatTrackDirectionLabel(dir?: string | null): string {
+  return normalizeTrackDirection(dir) === "counterclockwise"
+    ? "↺ Antihorario"
+    : "↻ Horario";
+}
 
 export interface ApexCoordinate {
   id: number; // 1 al 8
@@ -24,7 +44,7 @@ export interface CircuitTrackConfig {
   name: string;
   grandPrix: string;
   viewBox: string;
-  direction: "Horario" | "Antihorario";
+  direction: TrackDirection | "Horario" | "Antihorario";
   startPoint: { x: number; y: number; angleDeg: number; progress?: number };
   pathD: string;
   apexes: ApexCoordinate[];
@@ -635,12 +655,54 @@ export function getCurrentActiveGpId(now: Date = new Date()): string {
   return upcoming ? upcoming.id : sorted[sorted.length - 1].id;
 }
 
+function buildDefault2027TrackConfig(gpId: string): CircuitTrackConfig | null {
+  const vec = CIRCUIT_SVG_VECTORS_2027[gpId];
+  const gp = INITIAL_GRAND_PRIX.find((g) => g.id === gpId);
+  if (!vec || !gp) return null;
+
+  const apexProgresses = [0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 0.94];
+  const apexes: ApexCoordinate[] = apexProgresses.map((p, idx) => {
+    const idealTimeMs = Math.round(p * 10000);
+    return {
+      id: idx + 1,
+      name: `Curva ${idx + 1}`,
+      x: 250,
+      y: 250,
+      progress: p,
+      idealTime: Math.round((idealTimeMs / 1000) * 100) / 100,
+      idealTimeMs,
+      labelOffsetX: idx % 2 === 0 ? -36 : 36,
+      labelOffsetY: 4,
+    };
+  });
+
+  return {
+    id: `${gpId.replace(/-/g, "_")}_track`,
+    gpId: gp.id,
+    name: gp.circuito || gp.nombre,
+    grandPrix: `${gp.nombre} • ${gp.circuito || ""}`.trim(),
+    viewBox: vec.viewBox,
+    direction: vec.defaultDirection,
+    startPoint: { x: 250, y: 250, angleDeg: 0, progress: 0 },
+    pathD: vec.pathD,
+    apexes,
+  };
+}
+
+const GENERATED_2027_TRACKS: Record<string, CircuitTrackConfig> = {};
+Object.keys(CIRCUIT_SVG_VECTORS_2027).forEach((gpId) => {
+  const cfg = buildDefault2027TrackConfig(gpId);
+  if (cfg) GENERATED_2027_TRACKS[gpId] = cfg;
+});
+
 /**
  * Diccionario de trazados y coordenadas indexado por ID del circuito / GP
  */
 export const TRACK_COORDINATES: Record<string, CircuitTrackConfig> = {
+  ...GENERATED_2027_TRACKS,
+
   // Las Vegas (Las Vegas Strip Circuit)
-  "gp-las-vegas-2027": { ...lasVegasTrackConfig, gpId: "gp-las-vegas-2027" },
+  "gp-las-vegas-2027": { ...lasVegasTrackConfig, gpId: "gp-las-vegas-2027", direction: "counterclockwise" },
   "gp-las-vegas-2026": lasVegasTrackConfig,
   "las_vegas_strip_2026": lasVegasTrackConfig,
   "las-vegas": lasVegasTrackConfig,
@@ -648,19 +710,19 @@ export const TRACK_COORDINATES: Record<string, CircuitTrackConfig> = {
   vegas: lasVegasTrackConfig,
 
   // México (Autódromo Hermanos Rodríguez)
-  "gp-mexico-2027": { ...mexicoTrackConfig, gpId: "gp-mexico-2027" },
+  "gp-mexico-2027": { ...mexicoTrackConfig, gpId: "gp-mexico-2027", direction: "clockwise" },
   "gp-mexico-2026": mexicoTrackConfig,
   "mexico_hermanos_rodriguez_2026": mexicoTrackConfig,
   mexico: mexicoTrackConfig,
 
   // Estados Unidos (Austin - COTA)
-  "gp-usa-2027": { ...austinTrackConfig, gpId: "gp-usa-2027" },
+  "gp-usa-2027": { ...austinTrackConfig, gpId: "gp-usa-2027", direction: "counterclockwise" },
   "gp-usa-2026": austinTrackConfig,
   "austin_cota_2026": austinTrackConfig,
   austin: austinTrackConfig,
 
   // Brasil (Interlagos)
-  "gp-brasil-2027": { ...brazilTrackConfig, gpId: "gp-brasil-2027" },
+  "gp-brasil-2027": { ...brazilTrackConfig, gpId: "gp-brasil-2027", direction: "counterclockwise" },
   "gp-brasil-2026": brazilTrackConfig,
   "brazil_interlagos_2026": brazilTrackConfig,
   brazil: brazilTrackConfig,

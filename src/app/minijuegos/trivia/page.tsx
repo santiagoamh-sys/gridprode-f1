@@ -3,8 +3,10 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
+import { useF1Data } from "@/context/F1DataContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Navbar, isEmailInInitialAdmins } from "@/components/Navbar";
+import { getActiveMinigameGp } from "@/utils/minigameSchedule";
 import {
   TriviaConfig,
   TriviaQuestion,
@@ -15,12 +17,15 @@ import {
   checkUserTriviaStatus,
   saveUserTriviaResult,
   resetAndPublishTrivia,
+  getTop3Trivia2027,
+  TriviaTop3Entry,
 } from "@/lib/firebase/triviaService";
 import {
   Brain,
   ArrowLeft,
   Clock,
   Trophy,
+  Medal,
   CheckCircle2,
   XCircle,
   Gamepad2,
@@ -37,12 +42,26 @@ const TICK_INTERVAL_MS = 100;
 
 export default function TriviaGamePage() {
   const { user, profile, loading: authLoading } = useAuth();
+  const { allGrandPrixList, grandPrixList } = useF1Data();
   const isAdmin =
     isEmailInInitialAdmins(user?.email) || profile?.role === "Administrador";
 
-  // Configuración de Trivia activa (GP de México)
+  // GP activo de la Temporada 2027 (primer GP no finalizado ordenado por ronda)
+  const activeGp = React.useMemo(
+    () =>
+      getActiveMinigameGp(
+        allGrandPrixList && allGrandPrixList.length > 0
+          ? allGrandPrixList
+          : grandPrixList
+      ),
+    [allGrandPrixList, grandPrixList]
+  );
+
+  // Configuración de Trivia activa (GP activo 2027)
   const [triviaConfig, setTriviaConfig] =
     useState<TriviaConfig>(DEFAULT_MEXICO_TRIVIA);
+  const [top3Trivia, setTop3Trivia] = useState<TriviaTop3Entry[]>([]);
+  const [loadingTop3, setLoadingTop3] = useState<boolean>(true);
 
   // Estados de verificación y bloqueo en Firestore
   const [checkingStatus, setCheckingStatus] = useState<boolean>(true);
@@ -76,17 +95,21 @@ export default function TriviaGamePage() {
     }
   }, []);
 
-  // 1. Cargar la trivia activa y verificar si el usuario ya participó
+  // 1. Cargar la trivia activa del GP 2027, verificar si el usuario ya participó y cargar Top 3 anual
   const loadTriviaAndUserStatus = useCallback(async () => {
     if (authLoading) return;
 
     try {
       setCheckingStatus(true);
-      // a) Obtener configuración oficial de la trivia en Firebase
-      const active = await getActiveTrivia();
+      setLoadingTop3(true);
+      const [active, top3] = await Promise.all([
+        getActiveTrivia(activeGp),
+        getTop3Trivia2027(),
+      ]);
       setTriviaConfig(active);
+      setTop3Trivia(top3);
 
-      // b) Si el usuario está autenticado, comprobar si ya jugó a esta trivia específica
+      // Si el usuario está autenticado, comprobar si ya jugó la trivia de este GP
       if (user?.uid) {
         const { hasPlayed: played, score: prevScore } =
           await checkUserTriviaStatus(user.uid, active.id);
@@ -99,26 +122,35 @@ export default function TriviaGamePage() {
       console.error("Error al cargar trivia y verificar estado:", error);
     } finally {
       setCheckingStatus(false);
+      setLoadingTop3(false);
     }
-  }, [authLoading, user?.uid]);
+  }, [authLoading, user?.uid, activeGp]);
 
   useEffect(() => {
     loadTriviaAndUserStatus();
   }, [loadTriviaAndUserStatus]);
 
-  // 2. Guardar resultado final en Firestore al completar las 5 preguntas
+  // 2. Guardar resultado final en Firestore al completar las 5 preguntas y actualizar Top 3 anual
   const saveFinalScoreAndFinish = useCallback(
     async (finalScore: number) => {
       try {
         setIsSavingResult(true);
         if (user?.uid) {
+          const displayName =
+            profile?.nombre ||
+            user.displayName ||
+            user.email?.split("@")[0] ||
+            "Piloto GridProde";
           await saveUserTriviaResult(
             user.uid,
             triviaConfig.id,
             finalScore,
             questions.length,
-            answersSummary
+            answersSummary,
+            displayName
           );
+          const updatedTop3 = await getTop3Trivia2027();
+          setTop3Trivia(updatedTop3);
         }
       } catch (error) {
         console.error("Error al guardar el resultado de la trivia en Firestore:", error);
@@ -127,7 +159,7 @@ export default function TriviaGamePage() {
         setIsFinished(true);
       }
     },
-    [user?.uid, triviaConfig.id, questions.length, answersSummary]
+    [user?.uid, user?.displayName, user?.email, profile?.nombre, triviaConfig.id, questions.length, answersSummary]
   );
 
   // Avanza a la siguiente pregunta o guarda y finaliza
@@ -266,9 +298,9 @@ export default function TriviaGamePage() {
     try {
       setAdminSyncing(true);
       setAdminMsg(null);
-      await resetAndPublishTrivia(DEFAULT_MEXICO_TRIVIA, false);
+      await resetAndPublishTrivia(triviaConfig, false);
       await loadTriviaAndUserStatus();
-      setAdminMsg("¡Trivia de México activada en Firebase exitosamente!");
+      setAdminMsg(`¡Trivia de ${triviaConfig.titulo} sincronizada en Firebase!`);
       setTimeout(() => setAdminMsg(null), 4000);
     } catch (err: any) {
       console.error("Error al reactivar trivia como admin:", err);
@@ -288,6 +320,72 @@ export default function TriviaGamePage() {
         <Navbar />
 
         <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+          {/* 🏆 TOP 3 TRIVIA 2027 (ACUMULADO ANUAL) */}
+          <div className="rounded-2xl bg-gradient-to-br from-[#1F1F27]/95 via-[#181822]/90 to-[#12121A]/95 border border-amber-500/35 p-4 sm:p-5 shadow-xl space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-400" />
+                <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white">
+                  🏆 Top 3 Trivia 2027
+                </h2>
+              </div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90 bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 rounded-full">
+                Aciertos Acumulados
+              </span>
+            </div>
+
+            {loadingTop3 ? (
+              <div className="flex items-center gap-2 text-xs text-[#8E8E93] py-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                <span>Cargando podio anual...</span>
+              </div>
+            ) : top3Trivia.length === 0 ? (
+              <p className="text-xs text-[#8E8E93] italic">
+                Aún no hay aciertos registrados en la Trivia 2027. ¡Sé el primero en liderar el podio anual!
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {top3Trivia.map((entry, idx) => {
+                  const medalColors = [
+                    "border-[#ffd700]/60 bg-[#ffd700]/10 text-[#ffd700]",
+                    "border-[#c0c0c0]/50 bg-[#c0c0c0]/10 text-[#e2e8f0]",
+                    "border-[#cd7f32]/50 bg-[#cd7f32]/10 text-[#cd7f32]",
+                  ];
+                  const isMe = entry.uid === user?.uid;
+                  return (
+                    <div
+                      key={entry.uid}
+                      className={`rounded-xl border p-3 flex items-center justify-between gap-2 ${
+                        medalColors[idx] || "border-white/10 bg-white/5 text-white"
+                      } ${isMe ? "ring-1 ring-white/40" : ""}`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Medal className="w-4 h-4 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-white truncate">
+                            #{idx + 1} {entry.nombre}
+                          </p>
+                          <p className="text-[10px] text-[#9E9EA8]">
+                            {entry.gpsJugados}{" "}
+                            {entry.gpsJugados === 1 ? "GP jugado" : "GPs jugados"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-base font-black font-mono leading-none">
+                          {entry.totalAciertos}
+                        </p>
+                        <p className="text-[9px] uppercase font-bold opacity-80">
+                          aciertos
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* BARRA SUPERIOR DE ADMINISTRADOR (SOLO ADMINS) */}
           {isAdmin && (
             <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-in fade-in">

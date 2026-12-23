@@ -1,10 +1,10 @@
 export interface TriviaQuestion {
   id: number;
   question: string;
-  options: [string, string, string, string];
+  options: string[];
   correctIndex: number;
-  correctAnswer: string;
-  category: string;
+  correctAnswer?: string;
+  category?: string;
 }
 
 export interface TriviaConfig {

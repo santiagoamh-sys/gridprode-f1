@@ -284,22 +284,24 @@ export interface VueltaRapidaWinner {
 }
 
 /**
- * Obtiene el único ganador de la Vuelta Rápida semanal para un Gran Premio o Semana (`gpId`),
- * ordenando por mayor `puntajeTotal` y desempatando por menor `tiempoReaccionTotal` (ms).
+ * Obtiene TODOS los ganadores (empatados en el puntaje máximo > 0) de la Vuelta Rápida semanal
+ * para un Grand Prix específico.
+ * Busca en `vuelta_rapida_semanal/{gpId}/participantes` (con fallback a `leaderboard_vuelta_semanal`).
  */
-export async function getGanadorVueltaRapidaSemanal(
+export async function getGanadoresVueltaRapidaSemanal(
   gpId: string
-): Promise<VueltaRapidaWinner | null> {
-  if (!db || !gpId) return null;
+): Promise<VueltaRapidaWinner[]> {
+  if (!db || !gpId) return [];
   try {
-    const colRef = collection(
-      db,
-      "vuelta_rapida_semanal",
-      gpId,
-      "participantes"
+    let snap = await getDocs(
+      collection(db, "vuelta_rapida_semanal", gpId, "participantes")
     );
-    const snap = await getDocs(colRef);
-    if (snap.empty) return null;
+    if (snap.empty) {
+      snap = await getDocs(
+        collection(db, "leaderboard_vuelta_semanal", gpId, "participantes")
+      );
+    }
+    if (snap.empty) return [];
 
     const entries: VueltaRapidaWinner[] = [];
     snap.forEach((docSnap) => {
@@ -326,20 +328,23 @@ export async function getGanadorVueltaRapidaSemanal(
       }
     });
 
-    if (entries.length === 0) return null;
+    if (entries.length === 0) return [];
 
-    entries.sort((a, b) => {
-      if (b.puntajeTotal !== a.puntajeTotal) {
-        return b.puntajeTotal - a.puntajeTotal;
-      }
-      return a.tiempoReaccionTotal - b.tiempoReaccionTotal;
-    });
-
-    return entries[0];
+    const maxScore = Math.max(...entries.map((e) => e.puntajeTotal));
+    return entries
+      .filter((e) => e.puntajeTotal === maxScore)
+      .sort((a, b) => a.tiempoReaccionTotal - b.tiempoReaccionTotal);
   } catch (err) {
-    console.warn("No se pudo obtener el ganador de la Vuelta Rápida semanal:", err);
-    return null;
+    console.warn("No se pudo obtener ganadores de la Vuelta Rápida semanal:", err);
+    return [];
   }
+}
+
+export async function getGanadorVueltaRapidaSemanal(
+  gpId: string
+): Promise<VueltaRapidaWinner | null> {
+  const winners = await getGanadoresVueltaRapidaSemanal(gpId);
+  return winners.length > 0 ? winners[0] : null;
 }
 
 /**
@@ -403,12 +408,13 @@ export async function guardarResultadosYCalcularPuntajes(
     { merge: true }
   );
 
-  // 2. Obtener todas las predicciones y el ganador de la Vuelta Rápida de este GP
-  const [allPredsSnap, vrWinner] = await Promise.all([
+  // 2. Obtener todas las predicciones y TODOS los ganadores (incluyendo empates) de Vuelta Rápida de este GP
+  const [allPredsSnap, vrWinners] = await Promise.all([
     getDocs(collection(db, "predicciones")),
-    getGanadorVueltaRapidaSemanal(gp.id),
+    getGanadoresVueltaRapidaSemanal(gp.id),
   ]);
   const allPreds = allPredsSnap.docs.map((d) => d.data() as Prediccion);
+  const vrWinnerIds = new Set(vrWinners.map((w) => w.userId));
 
   const batch = writeBatch(db);
   let prediccionesEvaluadas = 0;
@@ -416,17 +422,22 @@ export async function guardarResultadosYCalcularPuntajes(
   // Mapa de usuario_id -> suma total de puntos en todos los GPs
   const totalPorUsuario = new Map<string, number>();
   const puntosGpPorUsuario = new Map<string, number>();
+  const usersWithPredInThisGp = new Set<string>();
 
   for (const pred of allPreds) {
+    const predUid = pred.usuario_id || pred.userId;
+    if (!predUid) continue;
     let puntosDeEstaPred = pred.puntos_totales ?? 0;
 
     if (pred.grand_prix_id === gp.id) {
+      usersWithPredInThisGp.add(predUid);
       const calc = calcularPuntajePrediccion(
         pred.respuestas,
         resultados,
         gp.isSprint
       );
-      const isVrWinner = vrWinner !== null && vrWinner.userId === pred.usuario_id;
+      // Idempotente: recalcula siempre desde cero; otorga +1 a TODOS los empatados en el puntaje máximo de Vuelta Rápida
+      const isVrWinner = vrWinnerIds.has(predUid);
       const bonusVr = isVrWinner ? 1 : 0;
       const puntosConBonus = calc.puntos_totales + bonusVr;
       const desgloseConBonus = {
@@ -436,7 +447,7 @@ export async function guardarResultadosYCalcularPuntajes(
 
       puntosDeEstaPred = puntosConBonus;
       prediccionesEvaluadas += 1;
-      puntosGpPorUsuario.set(pred.usuario_id, puntosConBonus);
+      puntosGpPorUsuario.set(predUid, puntosConBonus);
 
       const predRef = doc(db, "predicciones", pred.id);
       batch.set(
@@ -451,8 +462,56 @@ export async function guardarResultadosYCalcularPuntajes(
       );
     }
 
-    const prevTotal = totalPorUsuario.get(pred.usuario_id) ?? 0;
-    totalPorUsuario.set(pred.usuario_id, prevTotal + puntosDeEstaPred);
+    const prevTotal = totalPorUsuario.get(predUid) ?? 0;
+    totalPorUsuario.set(predUid, prevTotal + puntosDeEstaPred);
+  }
+
+  // Si algún ganador empatado de Vuelta Rápida no envió predicción en este GP,
+  // creamos/actualizamos su registro de bono de Vuelta Rápida en predicciones (idempotente) para que sume su +1
+  for (const winner of vrWinners) {
+    if (!usersWithPredInThisGp.has(winner.userId)) {
+      const predId = `${winner.userId}_${gp.id}`;
+      const predRef = doc(db, "predicciones", predId);
+      batch.set(
+        predRef,
+        {
+          id: predId,
+          usuario_id: winner.userId,
+          userId: winner.userId,
+          grand_prix_id: gp.id,
+          respuestas: {},
+          puntos_totales: 1,
+          bonus_vuelta_rapida: 1,
+          desglose_puntos: {
+            q1: 0,
+            q2: 0,
+            q3_top10: 0,
+            q3_exactos: 0,
+            q3_pole_bonus: 0,
+            q3_total: 0,
+            carrera_p1: 0,
+            carrera_p2: 0,
+            carrera_p3: 0,
+            carrera_total: 0,
+            sprint_pole: 0,
+            sprint_p1: 0,
+            sprint_p2: 0,
+            sprint_p3: 0,
+            sprint_total: 0,
+            dnf: 0,
+            escuderia: 0,
+            piloto_del_dia: 0,
+            posicion_colapinto: 0,
+            especiales_total: 1,
+          },
+          calculadoAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      const prevTotal = totalPorUsuario.get(winner.userId) ?? 0;
+      totalPorUsuario.set(winner.userId, prevTotal + 1);
+      puntosGpPorUsuario.set(winner.userId, 1);
+    }
   }
 
   // 3. Actualizar resumen de pronósticos en cada usuario sin sobrescribir su puntaje_global histórico

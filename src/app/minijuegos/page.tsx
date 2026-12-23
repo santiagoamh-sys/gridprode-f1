@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Navbar } from "@/components/Navbar";
 import { useF1Data } from "@/context/F1DataContext";
-import { getCurrentActiveGpId } from "@/data/circuits";
+import { getActiveMinigameGp } from "@/utils/minigameSchedule";
 import { CircuitTrackSilhouette } from "@/components/CircuitTrackSilhouette";
 import { getCircuitImageUrl } from "@/data/f1InitialData";
 import { GrandPrix } from "@/types/f1";
@@ -22,20 +22,16 @@ import {
 } from "lucide-react";
 
 export default function MinijuegosHubPage() {
-  const { grandPrixList } = useF1Data();
+  const { grandPrixList, allGrandPrixList } = useF1Data();
 
-  // Carrera Activa: consultar el próximo Gran Premio activo ('EN CURSO' o 'PRÓXIMO')
-  // utilizando la misma lógica de la pantalla de Inicio
+  // Carrera Activa de Minijuegos: primer GP de 2027 ordenado por ronda cuyo estado no sea "finalizado"
   const carreraActiva: GrandPrix | null = useMemo(() => {
-    if (!grandPrixList || grandPrixList.length === 0) return null;
-    const recommendedId = getCurrentActiveGpId();
-    const byId = grandPrixList.find((g) => g.id === recommendedId);
-    if (byId) return byId;
-    const upcoming = grandPrixList.find(
-      (g) => g.estado === "proximo" || g.estado === "en_curso"
-    );
-    return upcoming || grandPrixList[0];
-  }, [grandPrixList]);
+    const source =
+      allGrandPrixList && allGrandPrixList.length > 0
+        ? allGrandPrixList
+        : grandPrixList;
+    return getActiveMinigameGp(source);
+  }, [grandPrixList, allGrandPrixList]);
 
   const games = useMemo(
     () => [
@@ -58,9 +54,9 @@ export default function MinijuegosHubPage() {
       {
         id: "trivia",
         title: "Trivia Semanal",
-        subtitle: "Desafío Contrarreloj • 5 Preguntas",
+        subtitle: `Desafío Contrarreloj • ${carreraActiva?.nombre || "Temporada 2027"}`,
         description:
-          "Demuestra cuánto sabes de la historia y actualidad de la Fórmula 1. Responde 5 preguntas de opción múltiple con un reloj límite de 15 segundos por pregunta.",
+          "Demuestra cuánto sabes de la historia y actualidad de la Fórmula 1. Responde 5 preguntas de opción múltiple del GP activo con 15 segundos por pregunta y suma para el Top 3 anual.",
         href: "/minijuegos/trivia",
         icon: Brain,
         badgeIcon: HelpCircle,

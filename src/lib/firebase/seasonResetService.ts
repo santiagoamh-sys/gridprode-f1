@@ -163,6 +163,8 @@ export async function iniciarTemporada2027(
           puntosBase: 0,
           puntos_base: 0,
           puntosPrevios: 0,
+          trivia_aciertos_2027: 0,
+          trivia_gps_jugados_2027: 0,
           badges_progress: {},
           updatedAt: serverTimestamp(),
         },

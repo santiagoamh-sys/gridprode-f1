@@ -13,6 +13,8 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
 import { useAuth } from "@/context/AuthContext";
+import { useF1Data } from "@/context/F1DataContext";
+import { getActiveMinigameGp } from "@/utils/minigameSchedule";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Navbar, isEmailInInitialAdmins } from "@/components/Navbar";
 import { ThemedTrophy } from "@/components/ThemedTrophy";
@@ -52,8 +54,11 @@ import {
   TRACK_COORDINATES,
   getTrackCoordinates,
   getCurrentActiveGpId,
+  normalizeTrackDirection,
+  formatTrackDirectionLabel,
   type CircuitTrackConfig,
   type ApexCoordinate,
+  type TrackDirection,
 } from "@/utils/trackCoordinates";
 import {
   computeCurvatureSpeedProfile,
@@ -223,11 +228,23 @@ function getApexVisualPosition(
 
 function VueltaRapidaContent() {
   const { user, profile, loading: authLoading, refreshProfile } = useAuth();
+  const { allGrandPrixList, grandPrixList } = useF1Data();
   const searchParams = useSearchParams();
   const gpParam = searchParams?.get("gp") || searchParams?.get("gpId");
 
+  // Selección automática del GP activo 2027 (primer GP no finalizado ordenado por ronda)
+  const activeMinigameGp = useMemo(
+    () =>
+      getActiveMinigameGp(
+        allGrandPrixList && allGrandPrixList.length > 0
+          ? allGrandPrixList
+          : grandPrixList
+      ),
+    [allGrandPrixList, grandPrixList]
+  );
+
   // Cero Estados Intermedios: se lee directamente en el cuerpo del componente sin useState
-  const activeGpId = gpParam || getCurrentActiveGpId();
+  const activeGpId = gpParam || activeMinigameGp?.id || getCurrentActiveGpId();
   const carreraActiva: CircuitTrackConfig =
     trackCoordinates[activeGpId] || getTrackCoordinates(activeGpId);
   const currentCircuit = carreraActiva;
@@ -272,6 +289,7 @@ function VueltaRapidaContent() {
   const isAdmin =
     profile?.role === "Administrador" || isEmailInInitialAdmins(user?.email);
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
+  const [editedDirection, setEditedDirection] = useState<TrackDirection | null>(null);
   const [editedStartPoint, setEditedStartPoint] = useState<{
     x: number;
     y: number;
@@ -288,6 +306,11 @@ function VueltaRapidaContent() {
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
   const svgCanvasRef = useRef<SVGSVGElement | null>(null);
+
+  const baseDirection: TrackDirection = normalizeTrackDirection(carreraActiva.direction);
+  const activeDirection: TrackDirection =
+    isEditMode && editedDirection ? editedDirection : baseDirection;
+  const isReversedTraversal = activeDirection !== baseDirection;
 
   const activeStartPoint = useMemo(() => {
     if (isEditMode && editedStartPoint) {
@@ -359,11 +382,13 @@ function VueltaRapidaContent() {
   // Se ejecuta reactivamente ante cualquier cambio en 'carreraActiva' (y al montarse el nodo SVG).
   // Calcula el perfil de curvatura de la pista y sincroniza los waypoints de telemetría directamente desde currentApexes.
   useEffect(() => {
-    // Sincronizar waypoints de telemetría directamente desde currentApexes (relativos a activeStartProgress)
+    // Sincronizar waypoints de telemetría directamente desde currentApexes (relativos a activeStartProgress y sentido de giro)
     waypointsRef.current = [
       { timeMs: 0, progress: 0 },
       ...currentApexes.map((ap) => {
-        const lapProg = (((ap.progress - activeStartProgress) % 1) + 1) % 1;
+        const lapProg = isReversedTraversal
+          ? (((activeStartProgress - ap.progress) % 1) + 1) % 1
+          : (((ap.progress - activeStartProgress) % 1) + 1) % 1;
         return {
           timeMs: ap.idealTimeMs,
           progress: lapProg === 0 ? 1 : lapProg,
@@ -379,14 +404,21 @@ function VueltaRapidaContent() {
         totalPathLengthRef.current = totalLen;
 
         if (totalLen > 0) {
-          // Evaluación dinámica de curvatura del SVG comenzando en activeStartProgress:
+          // Evaluación dinámica de curvatura del SVG comenzando en activeStartProgress y respetando sentido de giro:
           const profile = computeCurvatureSpeedProfile(
             pathEl,
             LAP_DURATION_MS,
             600,
-            activeStartProgress
+            activeStartProgress,
+            isReversedTraversal
           );
           curvatureProfileRef.current = profile;
+
+          // Posicionar el móvil exactamente sobre el path SVG en activeStartProgress
+          const startPtOnPath = pathEl.getPointAtLength(
+            (((activeStartProgress % 1) + 1) % 1) * totalLen
+          );
+          setDotDomPosition(startPtOnPath.x, startPtOnPath.y);
         }
       } catch (err) {
         console.error(
@@ -394,10 +426,10 @@ function VueltaRapidaContent() {
           err
         );
       }
+    } else {
+      // Reposicionar móvil en la largada oficial
+      setDotDomPosition(activeStartPoint.x, activeStartPoint.y);
     }
-
-    // Reposicionar móvil en la largada oficial y resetear estado de vuelta limpia
-    setDotDomPosition(activeStartPoint.x, activeStartPoint.y);
     isRunningRef.current = false;
     hasFinishedLapRef.current = false;
     if (rafIdRef.current !== null) {
@@ -420,6 +452,7 @@ function VueltaRapidaContent() {
     setDotDomPosition,
     currentApexes,
     activeStartProgress,
+    isReversedTraversal,
     activeStartPoint.x,
     activeStartPoint.y,
   ]);
@@ -1008,7 +1041,9 @@ function VueltaRapidaContent() {
         const variableLapProgress = profile
           ? getProgressFromTime(profile, clampedElapsed)
           : computeF1VariableProgress(clampedElapsed, waypointsRef.current);
-        const svgProgress = (activeStartProgress + variableLapProgress) % 1.0;
+        const svgProgress = isReversedTraversal
+          ? (((activeStartProgress - variableLapProgress) % 1.0) + 1.0) % 1.0
+          : (activeStartProgress + variableLapProgress) % 1.0;
         const pt = currentPath.getPointAtLength(svgProgress * totalLen);
         setDotDomPosition(pt.x, pt.y);
       }
@@ -1038,7 +1073,7 @@ function VueltaRapidaContent() {
 
     // Ejecutar el primer paso de inmediato (0ms de espera)
     tick(startTimestamp);
-  }, [setDotDomPosition, currentCircuit, currentApexes, activeStartProgress]);
+  }, [setDotDomPosition, currentCircuit, currentApexes, activeStartProgress, isReversedTraversal]);
 
   // Limpiar animación al desmontar el componente
   useEffect(() => {
@@ -1307,10 +1342,13 @@ function VueltaRapidaContent() {
           pathEl,
           LAP_DURATION_MS,
           600,
-          currentStartProg
+          currentStartProg,
+          isReversedTraversal
         );
 
-      const lapProg = (((roundedProgress - currentStartProg) % 1) + 1) % 1;
+      const lapProg = isReversedTraversal
+        ? (((currentStartProg - roundedProgress) % 1) + 1) % 1
+        : (((roundedProgress - currentStartProg) % 1) + 1) % 1;
       const normalizedLapProg = lapProg === 0 ? 1 : lapProg;
       const idealTimeMs = Math.round(
         getTimeFromProgress(profile, normalizedLapProg)
@@ -1416,7 +1454,8 @@ function VueltaRapidaContent() {
     },`;
     });
 
-    return `  startPoint: {
+    return `  direction: "${activeDirection}",
+  startPoint: {
     x: ${startToExport.x},
     y: ${startToExport.y},
     angleDeg: ${startToExport.angleDeg},
@@ -1425,7 +1464,7 @@ function VueltaRapidaContent() {
   apexes: [
 ${lines.join("\n")}
   ],`;
-  }, [editedStartPoint, activeStartPoint, editedApexes, currentApexes]);
+  }, [activeDirection, editedStartPoint, activeStartPoint, editedApexes, currentApexes]);
 
   const handleCopyCode = useCallback(async () => {
     try {
@@ -1999,7 +2038,7 @@ ${lines.join("\n")}
                       </div>
                       <div>
                         <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400 block">
-                          {currentCircuit.grandPrix} • Giro {currentCircuit.direction || "Antihorario"}
+                          {currentCircuit.grandPrix} • {formatTrackDirectionLabel(activeDirection)}
                         </span>
                         <h1 className="text-base sm:text-xl font-black text-white tracking-tight">
                           Vuelta Rápida • 10s
@@ -2075,6 +2114,34 @@ ${lines.join("\n")}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {/* Selector de Sentido de Giro (Horario / Antihorario) */}
+                      <div className="inline-flex rounded-lg bg-black/40 p-0.5 border border-white/10">
+                        <button
+                          type="button"
+                          onClick={() => setEditedDirection("clockwise")}
+                          className={`px-2 py-1 rounded-md text-[11px] font-black transition-all cursor-pointer ${
+                            activeDirection === "clockwise"
+                              ? "bg-emerald-500 text-black shadow"
+                              : "text-emerald-200/80 hover:text-white"
+                          }`}
+                          title="Sentido Horario (clockwise)"
+                        >
+                          ↻ Sentido Horario
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditedDirection("counterclockwise")}
+                          className={`px-2 py-1 rounded-md text-[11px] font-black transition-all cursor-pointer ${
+                            activeDirection === "counterclockwise"
+                              ? "bg-purple-500 text-white shadow"
+                              : "text-purple-200/80 hover:text-white"
+                          }`}
+                          title="Sentido Antihorario (counterclockwise)"
+                        >
+                          ↺ Sentido Antihorario
+                        </button>
+                      </div>
+
                       {/* Selector de Paso */}
                       <div className="inline-flex rounded-lg bg-black/40 p-0.5 border border-white/10">
                         <button
