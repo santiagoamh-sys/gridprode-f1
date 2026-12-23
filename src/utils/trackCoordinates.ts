@@ -695,11 +695,123 @@ Object.keys(CIRCUIT_SVG_VECTORS_2027).forEach((gpId) => {
   if (cfg) GENERATED_2027_TRACKS[gpId] = cfg;
 });
 
+export const bahrainTrackConfig: CircuitTrackConfig = {
+  id: "gp_bahrein_2027_track",
+  gpId: "gp-bahrein-2027",
+  name: "Bahrain International Circuit, Sakhir",
+  grandPrix: "Gran Premio de Bahréin • Bahrain International Circuit, Sakhir",
+  viewBox: CIRCUIT_SVG_VECTORS_2027["gp-bahrein-2027"].viewBox,
+  direction: "clockwise",
+  startPoint: {
+    x: 189,
+    y: 401,
+    angleDeg: -180,
+    progress: 0.926,
+  },
+  pathD: CIRCUIT_SVG_VECTORS_2027["gp-bahrein-2027"].pathD,
+  apexes: [
+    {
+      id: 1,
+      name: "Curva 1",
+      x: 45.9,
+      y: 401,
+      progress: 0.9982,
+      idealTime: 0.6,
+      idealTimeMs: 603,
+      labelOffsetX: -38,
+      labelOffsetY: 4,
+    },
+    {
+      id: 2,
+      name: "Curva 2",
+      x: 87.7,
+      y: 98.9,
+      progress: 0.164,
+      idealTime: 2.31,
+      idealTimeMs: 2307,
+      labelOffsetX: 38,
+      labelOffsetY: 4,
+    },
+    {
+      id: 3,
+      name: "Curva 3",
+      x: 183.2,
+      y: 183,
+      progress: 0.23,
+      idealTime: 2.97,
+      idealTimeMs: 2974,
+      labelOffsetX: -38,
+      labelOffsetY: 4,
+    },
+    {
+      id: 4,
+      name: "Curva 4",
+      x: 249.9,
+      y: 294.6,
+      progress: 0.302,
+      idealTime: 3.7,
+      idealTimeMs: 3704,
+      labelOffsetX: 38,
+      labelOffsetY: 4,
+    },
+    {
+      id: 5,
+      name: "Curva 5",
+      x: 106.3,
+      y: 310.3,
+      progress: 0.381,
+      idealTime: 4.65,
+      idealTimeMs: 4651,
+      labelOffsetX: -38,
+      labelOffsetY: 4,
+    },
+    {
+      id: 6,
+      name: "Curva 6",
+      x: 338.9,
+      y: 269.9,
+      progress: 0.5248,
+      idealTime: 6.36,
+      idealTimeMs: 6363,
+      labelOffsetX: 38,
+      labelOffsetY: 4,
+    },
+    {
+      id: 7,
+      name: "Curva 7",
+      x: 308.8,
+      y: 120.1,
+      progress: 0.628,
+      idealTime: 7.34,
+      idealTimeMs: 7338,
+      labelOffsetX: -38,
+      labelOffsetY: 4,
+    },
+    {
+      id: 8,
+      name: "Curva 8",
+      x: 465,
+      y: 375.7,
+      progress: 0.7818,
+      idealTime: 8.71,
+      idealTimeMs: 8712,
+      labelOffsetX: 38,
+      labelOffsetY: 4,
+    },
+  ],
+};
+
 /**
  * Diccionario de trazados y coordenadas indexado por ID del circuito / GP
  */
 export const TRACK_COORDINATES: Record<string, CircuitTrackConfig> = {
   ...GENERATED_2027_TRACKS,
+
+  // Bahréin (Bahrain International Circuit - Calibrado)
+  "gp-bahrein-2027": bahrainTrackConfig,
+  "gp_bahrein_2027_track": bahrainTrackConfig,
+  bahrein: bahrainTrackConfig,
+  bahrain: bahrainTrackConfig,
 
   // Las Vegas (Las Vegas Strip Circuit)
   "gp-las-vegas-2027": { ...lasVegasTrackConfig, gpId: "gp-las-vegas-2027", direction: "counterclockwise" },
