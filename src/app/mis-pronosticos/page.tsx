@@ -5,6 +5,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { SprintBadgeIcon } from "@/components/SprintBadgeIcon";
+import { GlassButton } from "@/components/GlassButton";
+import { CircuitTrackSilhouette } from "@/components/CircuitTrackSilhouette";
+import { getCircuitImageUrl } from "@/data/f1InitialData";
 import { Navbar } from "@/components/Navbar";
 import { useAuth } from "@/context/AuthContext";
 import { useF1Data } from "@/context/F1DataContext";
@@ -30,9 +33,9 @@ import {
 export default function MisPronosticosPage() {
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-[#15151E] racing-grid text-[#D0D0D2] flex flex-col">
+      <div className="min-h-screen bg-[#0B0D12] text-slate-200 flex flex-col">
         <Navbar />
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10 space-y-6">
           <MisPronosticosContent />
         </main>
       </div>
@@ -65,64 +68,56 @@ function MisPronosticosContent() {
   return (
     <div className="space-y-6">
       {/* Cabecera */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#1F1F27] border border-[#2D2D38] rounded-2xl p-6 shadow-xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#141820] border border-[#232A38] rounded-2xl p-5 sm:p-6 shadow-xl">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-[#E10600]/15 border border-[#E10600]/30 flex items-center justify-center text-[#E10600] shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
             <Ticket className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                Mis Pronósticos (Tickets Oficiales)
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">
+                Mis Pronósticos
               </h1>
-              <span className="text-[10px] font-black uppercase bg-[#15151E] border border-[#2D2D38] text-[#8E8E93] px-2 py-0.5 rounded-md">
-                Solo Lectura
+              <span className="text-[10px] font-black uppercase bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 px-2 py-0.5 rounded-full">
+                Temporada 2027
               </span>
             </div>
-            <p className="text-xs text-[#8E8E93] mt-0.5">
-              Revisa las selecciones guardadas en Firestore y el desglose de
-              puntos obtenidos en cada Gran Premio.
+            <p className="text-xs text-slate-400 mt-0.5">
+              Tickets guardados y desglose de puntos obtenidos en cada Gran Premio.
             </p>
           </div>
         </div>
 
-        <Link
-          href="/dashboard"
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#15151E] border border-[#2D2D38] text-[#D0D0D2] hover:text-white self-start sm:self-auto"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 text-[#E10600]" />
-          <span>Ir al Calendario</span>
-        </Link>
+        <GlassButton variant="subtle" size="sm" href="/inicio">
+          <ArrowLeft className="w-3.5 h-3.5 text-slate-300" />
+          <span>Ir al Inicio</span>
+        </GlassButton>
       </div>
 
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#8E8E93]">
-          <Loader2 className="w-7 h-7 animate-spin text-[#E10600]" />
+        <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-400">
+          <Loader2 className="w-7 h-7 animate-spin text-emerald-400" />
           <p className="text-xs font-semibold">
             Consultando tus tickets en Firestore...
           </p>
         </div>
       ) : predicciones.length === 0 ? (
-        <div className="rounded-2xl bg-[#1F1F27] border border-[#2D2D38] p-12 text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-[#15151E] border border-[#2D2D38] flex items-center justify-center text-[#8E8E93] mx-auto">
-            <Calendar className="w-6 h-6 text-[#E10600]" />
+        <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-10 text-center space-y-4">
+          <div className="w-12 h-12 rounded-xl bg-[#0B0D12] border border-[#232A38] flex items-center justify-center text-amber-400 mx-auto">
+            <Calendar className="w-5 h-5" />
           </div>
-          <h3 className="text-lg font-black text-white">
-            Aún no tienes pronósticos registrados
+          <h3 className="text-base font-black text-white">
+            Aún no tenés pronósticos registrados en 2027
           </h3>
-          <p className="text-xs text-[#8E8E93] max-w-md mx-auto">
-            Dirígete al Calendario desde el Gran Premio de Singapur y completa
-            el Wizard paso a paso para generar tu primer ticket.
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            Entrá al Inicio para elegir el próximo Gran Premio y completar tu pronóstico antes del cierre.
           </p>
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-[#E10600] text-white hover:bg-[#b80500] shadow-[0_0_20px_rgba(225,6,0,0.35)]"
-          >
-            <span>Cargar Pronóstico Ahora</span>
-          </Link>
+          <GlassButton variant="emerald" size="md" href="/inicio">
+            <span>Cargar Mi Pronóstico</span>
+          </GlassButton>
         </div>
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-6">
           {predicciones.map((pred) => {
             const gp = allGrandPrixList.find(
               (g) => g.id === pred.grand_prix_id
@@ -142,21 +137,37 @@ function MisPronosticosContent() {
             return (
               <div
                 key={pred.id}
-                className="rounded-2xl bg-[#1F1F27] border border-[#2D2D38] overflow-hidden shadow-2xl"
+                className="rounded-2xl bg-[#141820] border border-[#232A38] overflow-hidden shadow-xl"
               >
-                {/* Encabezado del Ticket */}
-                <div className="bg-[#15151E] border-b border-[#2D2D38] px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
+                {/* Encabezado del Ticket con marca de agua SVG de la pista */}
+                <div className="relative overflow-hidden bg-[#0B0D12]/80 border-b border-[#232A38] px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  {gp && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute right-2 -bottom-4 opacity-[0.07] pointer-events-none w-36 h-36 flex items-center justify-center"
+                    >
+                      <CircuitTrackSilhouette
+                        silueta={getCircuitImageUrl(gp)}
+                        size="lg"
+                        className="w-full h-full"
+                      />
+                    </div>
+                  )}
+                  <div className="relative z-10 flex items-center gap-3">
                     <span className="text-2xl">{gp?.bandera || "🏁"}</span>
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h2 className="text-base sm:text-lg font-black text-white">
                           {gp?.nombre || pred.grand_prix_id}
                         </h2>
                         {gp?.isSprint && <SprintBadgeIcon />}
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                          <CheckCircle2 className="w-3 h-3" />
+                          CARGADO
+                        </span>
                       </div>
-                      <p className="text-xs text-[#8E8E93]">
-                        Ticket ID: <code className="font-mono">{pred.id}</code>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        {gp?.circuito || ""}
                       </p>
                     </div>
                   </div>

@@ -6,6 +6,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useF1Data } from "@/context/F1DataContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Navbar, isEmailInInitialAdmins } from "@/components/Navbar";
+import { GlassButton } from "@/components/GlassButton";
+import { SprintBadgeIcon } from "@/components/SprintBadgeIcon";
 import { getActiveMinigameGp } from "@/utils/minigameSchedule";
 import {
   TriviaConfig,
@@ -316,48 +318,48 @@ export default function TriviaGamePage() {
 
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-[#15151E] racing-grid text-[#D0D0D2] flex flex-col">
+      <div className="min-h-screen bg-[#0B0D12] text-[#D0D0D2] flex flex-col">
         <Navbar />
 
-        <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+        <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 md:pb-10 space-y-5">
           {/* 🏆 TOP 3 TRIVIA 2027 (ACUMULADO ANUAL) */}
-          <div className="rounded-2xl bg-gradient-to-br from-[#1F1F27]/95 via-[#181822]/90 to-[#12121A]/95 border border-amber-500/35 p-4 sm:p-5 shadow-xl space-y-3">
+          <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-4 sm:p-5 shadow-xl space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-amber-400" />
+                <Trophy className="w-4 h-4 text-[#38BDF8]" />
                 <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white">
                   🏆 Top 3 Trivia 2027
                 </h2>
               </div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90 bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 rounded-full">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#38BDF8] bg-[#38BDF8]/10 border border-[#38BDF8]/25 px-2.5 py-0.5 rounded-full">
                 Aciertos Acumulados
               </span>
             </div>
 
             {loadingTop3 ? (
-              <div className="flex items-center gap-2 text-xs text-[#8E8E93] py-2">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+              <div className="flex items-center gap-2 text-xs text-[#8E96A4] py-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#38BDF8]" />
                 <span>Cargando podio anual...</span>
               </div>
             ) : top3Trivia.length === 0 ? (
-              <p className="text-xs text-[#8E8E93] italic">
+              <p className="text-xs text-[#8E96A4] italic">
                 Aún no hay aciertos registrados en la Trivia 2027. ¡Sé el primero en liderar el podio anual!
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {top3Trivia.map((entry, idx) => {
                   const medalColors = [
-                    "border-[#ffd700]/60 bg-[#ffd700]/10 text-[#ffd700]",
-                    "border-[#c0c0c0]/50 bg-[#c0c0c0]/10 text-[#e2e8f0]",
-                    "border-[#cd7f32]/50 bg-[#cd7f32]/10 text-[#cd7f32]",
+                    "border-[#ffd700]/40 bg-[#ffd700]/8 text-[#ffd700]",
+                    "border-slate-300/35 bg-slate-300/8 text-slate-200",
+                    "border-[#cd7f32]/40 bg-[#cd7f32]/8 text-[#cd7f32]",
                   ];
                   const isMe = entry.uid === user?.uid;
                   return (
                     <div
                       key={entry.uid}
                       className={`rounded-xl border p-3 flex items-center justify-between gap-2 ${
-                        medalColors[idx] || "border-white/10 bg-white/5 text-white"
-                      } ${isMe ? "ring-1 ring-white/40" : ""}`}
+                        medalColors[idx] || "border-[#232A38] bg-[#0B0D12] text-white"
+                      } ${isMe ? "ring-1 ring-emerald-400/60" : ""}`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <Medal className="w-4 h-4 shrink-0" />
@@ -365,14 +367,14 @@ export default function TriviaGamePage() {
                           <p className="text-xs font-black text-white truncate">
                             #{idx + 1} {entry.nombre}
                           </p>
-                          <p className="text-[10px] text-[#9E9EA8]">
+                          <p className="text-[10px] text-[#8E96A4] tabular-nums">
                             {entry.gpsJugados}{" "}
                             {entry.gpsJugados === 1 ? "GP jugado" : "GPs jugados"}
                           </p>
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <p className="text-base font-black font-mono leading-none">
+                        <p className="text-base font-black font-mono tabular-nums leading-none">
                           {entry.totalAciertos}
                         </p>
                         <p className="text-[9px] uppercase font-bold opacity-80">
@@ -388,11 +390,11 @@ export default function TriviaGamePage() {
 
           {/* BARRA SUPERIOR DE ADMINISTRADOR (SOLO ADMINS) */}
           {isAdmin && (
-            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-in fade-in">
+            <div className="rounded-2xl bg-[#141820] border border-amber-500/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs animate-in fade-in">
               <div className="flex items-center gap-2 text-amber-300 font-bold">
                 <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>
-                  Control de Admin • Estado en Firebase:{" "}
+                  Control de Admin • Estado:{" "}
                   <strong className="text-white uppercase">
                     {triviaConfig.estado}
                   </strong>{" "}
@@ -406,11 +408,12 @@ export default function TriviaGamePage() {
                     {adminMsg}
                   </span>
                 )}
-                <button
+                <GlassButton
                   type="button"
                   onClick={handleAdminResetAndActivate}
                   disabled={adminSyncing}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-black uppercase text-[10px] tracking-wider transition-all disabled:opacity-50 cursor-pointer shadow-md"
+                  variant="subtle"
+                  size="sm"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${
@@ -420,32 +423,29 @@ export default function TriviaGamePage() {
                   <span>
                     {adminSyncing
                       ? "Actualizando..."
-                      : "Publicar / Resetear en Firebase"}
+                      : "Publicar / Resetear"}
                   </span>
-                </button>
+                </GlassButton>
               </div>
             </div>
           )}
 
           {/* Barra superior de navegación */}
           <div className="flex items-center justify-between gap-4">
-            <Link
-              href="/minijuegos"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1F1F27]/80 backdrop-blur-md border border-white/10 text-xs font-bold text-[#D0D0D2] hover:text-white hover:border-white/20 transition-all"
-            >
-              <ArrowLeft className="w-4 h-4 text-amber-400" />
-              <span>Volver al Hub de Minijuegos</span>
-            </Link>
+            <GlassButton href="/minijuegos" variant="subtle" size="sm">
+              <ArrowLeft className="w-4 h-4 text-[#38BDF8]" />
+              <span>Volver al Hub</span>
+            </GlassButton>
 
             {!checkingStatus &&
               !hasPlayed &&
               !isFinished &&
               triviaConfig.estado === "activa" && (
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#1F1F27]/80 border border-white/10 text-xs font-bold text-white">
-                  <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#141820] border border-[#232A38] text-xs font-bold text-white tabular-nums">
+                  <Trophy className="w-3.5 h-3.5 text-emerald-400" />
                   <span>
                     Aciertos:{" "}
-                    <strong className="text-amber-400">{score}</strong> /{" "}
+                    <strong className="text-emerald-400">{score}</strong> /{" "}
                     {questions.length}
                   </span>
                 </div>
@@ -456,17 +456,17 @@ export default function TriviaGamePage() {
           {/* 1. ESTADO DE CARGA                                              */}
           {/* =============================================================== */}
           {checkingStatus || isSavingResult ? (
-            <div className="rounded-3xl bg-[#1F1F27]/80 backdrop-blur-xl border border-white/10 p-10 sm:p-14 shadow-2xl text-center space-y-4">
-              <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 mx-auto">
-                <Loader2 className="w-8 h-8 animate-spin" />
+            <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-10 sm:p-14 shadow-xl text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[#38BDF8]/15 border border-[#38BDF8]/30 flex items-center justify-center text-[#38BDF8] mx-auto">
+                <Loader2 className="w-7 h-7 animate-spin" />
               </div>
               <div className="space-y-1">
                 <h2 className="text-lg sm:text-xl font-black text-white">
                   {isSavingResult
                     ? "Guardando tu puntaje oficial..."
-                    : "Cargando trivia del GP de México..."}
+                    : `Cargando trivia de ${activeGp?.nombre || "la fecha"}...`}
                 </h2>
-                <p className="text-xs sm:text-sm text-[#8E8E93]">
+                <p className="text-xs sm:text-sm text-[#8E96A4]">
                   {isSavingResult
                     ? "Registrando tus respuestas en Firebase Firestore."
                     : "Comprobando la disponibilidad y tu participación en la base de datos."}
@@ -477,90 +477,87 @@ export default function TriviaGamePage() {
             /* =============================================================== */
             /* 2. PANTALLA DE TRIVIA FINALIZADA                                */
             /* =============================================================== */
-            <div className="rounded-3xl bg-[#1F1F27]/80 backdrop-blur-xl border border-white/10 p-7 sm:p-10 shadow-2xl text-center space-y-8 animate-in fade-in duration-200">
-              <div className="w-20 h-20 rounded-3xl bg-zinc-800/80 border border-zinc-700 flex items-center justify-center text-zinc-400 mx-auto">
-                <Lock className="w-9 h-9" />
+            <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-7 sm:p-10 shadow-xl text-center space-y-6 animate-in fade-in duration-200">
+              <div className="w-16 h-16 rounded-2xl bg-[#0B0D12] border border-[#232A38] flex items-center justify-center text-[#8E96A4] mx-auto">
+                <Lock className="w-8 h-8" />
               </div>
 
               <div className="space-y-2">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300 text-xs font-black uppercase tracking-wider">
-                  <span>Trivia Cerrada • {triviaConfig.id.toUpperCase()}</span>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0B0D12] border border-[#232A38] text-[#8E96A4] text-xs font-black uppercase tracking-wider">
+                  <span>Trivia Cerrada • {triviaConfig.titulo}</span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
                   La trivia de esta semana ha finalizado
                 </h1>
-                <p className="text-xs sm:text-sm text-[#8E8E93] max-w-md mx-auto leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#8E96A4] max-w-md mx-auto leading-relaxed">
                   El período de participación para este Gran Premio ha cerrado. ¡Mantente atento para el próximo evento del calendario!
                 </p>
               </div>
 
-              <div className="pt-4 border-t border-white/10 flex justify-center">
-                <Link
-                  href="/minijuegos"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[0_0_25px_rgba(245,158,11,0.35)] transition-all"
-                >
+              <div className="pt-4 border-t border-[#232A38] flex justify-center">
+                <GlassButton href="/minijuegos" variant="cyan" size="md">
                   <Gamepad2 className="w-4 h-4" />
                   <span>Volver al Hub de Minijuegos</span>
-                </Link>
+                </GlassButton>
               </div>
             </div>
           ) : hasPlayed ? (
             /* =============================================================== */
             /* 3. PANTALLA ESTÁTICA DE 'YA PARTICIPASTE'                        */
             /* =============================================================== */
-            <div className="rounded-3xl bg-[#1F1F27]/80 backdrop-blur-xl border border-white/10 p-7 sm:p-10 shadow-2xl text-center space-y-8 animate-in fade-in duration-200">
-              <div className="w-20 h-20 rounded-3xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 mx-auto shadow-[0_0_30px_rgba(245,158,11,0.2)]">
-                <Lock className="w-9 h-9" />
+            <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-7 sm:p-10 shadow-xl text-center space-y-6 animate-in fade-in duration-200">
+              <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mx-auto">
+                <Lock className="w-8 h-8" />
               </div>
 
               <div className="space-y-2">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-black uppercase tracking-wider">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black uppercase tracking-wider">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>
-                    Participación Registrada • {triviaConfig.id.toUpperCase()}
+                    Participación Registrada • {triviaConfig.titulo}
                   </span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                  Ya completaste la trivia de México de esta semana
+                  Ya completaste la trivia de esta semana
                 </h1>
-                <p className="text-xs sm:text-sm text-[#8E8E93] max-w-md mx-auto leading-relaxed">
-                  Solo se permite un intento oficial por Gran Premio. Tu puntaje para el Gran Premio de México ya se encuentra guardado en tu perfil.
+                <p className="text-xs sm:text-sm text-[#8E96A4] max-w-md mx-auto leading-relaxed">
+                  Solo se permite un intento oficial por Gran Premio. Tu puntaje ya se encuentra guardado y sumado al Top 3 anual 2027.
                 </p>
               </div>
 
               {/* Tarjeta con el puntaje obtenido */}
-              <div className="max-w-sm mx-auto rounded-2xl bg-[#15151E]/95 border border-white/10 p-6 space-y-2 shadow-inner">
-                <p className="text-xs font-black uppercase tracking-widest text-[#8E8E93]">
+              <div className="max-w-sm mx-auto rounded-xl bg-[#0B0D12] border border-[#232A38] p-5 space-y-1.5">
+                <p className="text-xs font-black uppercase tracking-widest text-[#8E96A4]">
                   Puntaje Obtenido
                 </p>
-                <p className="text-3xl sm:text-4xl font-black font-mono text-amber-400">
-                  {previousScore ?? 0}/{questions.length} respuestas correctas
+                <p className="text-3xl sm:text-4xl font-black font-mono tabular-nums text-emerald-400">
+                  {previousScore ?? 0}/{questions.length} aciertos
                 </p>
               </div>
 
-              <div className="pt-4 border-t border-white/10 flex justify-center">
-                <Link
-                  href="/minijuegos"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[0_0_25px_rgba(245,158,11,0.35)] transition-all"
-                >
+              <div className="pt-4 border-t border-[#232A38] flex justify-center">
+                <GlassButton href="/minijuegos" variant="emerald" size="md">
                   <Gamepad2 className="w-4 h-4" />
                   <span>Volver al Hub de Minijuegos</span>
-                </Link>
+                </GlassButton>
               </div>
             </div>
           ) : !isFinished ? (
             /* =============================================================== */
             /* 4. VISTA DE PREGUNTA ACTIVA                                     */
             /* =============================================================== */
-            <div className="rounded-3xl bg-[#1F1F27]/80 backdrop-blur-xl border border-white/10 p-6 sm:p-9 shadow-2xl space-y-7">
+            <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-5 sm:p-8 shadow-xl space-y-6">
               {/* Cabecera: Contador de pregunta + Temporizador numérico */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-400">
-                    <Flag className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>{currentQuestion.category}</span>
-                  </span>
-                  <p className="text-xs font-bold text-[#8E8E93]">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#38BDF8]">
+                      <Flag className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{currentQuestion.category}</span>
+                    </span>
+                    {activeGp?.isSprint && <SprintBadgeIcon />}
+                  </div>
+                  <p className="text-xs font-bold text-[#8E96A4] tabular-nums">
                     Pregunta{" "}
                     <span className="text-white font-black">
                       {currentIndex + 1}
@@ -570,10 +567,10 @@ export default function TriviaGamePage() {
                 </div>
 
                 <div
-                  className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border font-mono text-sm font-black transition-colors ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border font-mono text-sm font-black tabular-nums transition-colors ${
                     isUrgent
                       ? "bg-red-950/60 border-[#E10600] text-[#E10600] animate-pulse"
-                      : "bg-[#15151E] border-white/10 text-white"
+                      : "bg-[#0B0D12] border-[#232A38] text-white"
                   }`}
                 >
                   <Clock className="w-4 h-4" />
@@ -583,12 +580,12 @@ export default function TriviaGamePage() {
 
               {/* Barra de Progreso del Temporizador (15 segundos) */}
               <div className="space-y-1.5">
-                <div className="w-full h-2.5 rounded-full bg-[#15151E] border border-white/10 overflow-hidden">
+                <div className="w-full h-2 rounded-full bg-[#0B0D12] border border-[#232A38] overflow-hidden">
                   <div
                     className={`h-full w-full origin-left transition-transform duration-100 ease-linear motion-reduce:transition-none rounded-full ${
                       isUrgent
-                        ? "bg-[#E10600] shadow-[0_0_12px_#E10600]"
-                        : "bg-gradient-to-r from-amber-400 to-orange-500"
+                        ? "bg-[#E10600]"
+                        : "bg-gradient-to-r from-[#38BDF8] to-emerald-400"
                     }`}
                     style={{ transform: `scaleX(${progressRatio})` }}
                   />
@@ -596,31 +593,31 @@ export default function TriviaGamePage() {
               </div>
 
               {/* Enunciado de la Pregunta */}
-              <div className="py-2">
-                <h2 className="text-lg sm:text-2xl font-black text-white leading-snug">
+              <div className="py-1">
+                <h2 className="text-lg sm:text-xl font-black text-white leading-snug">
                   {currentQuestion.question}
                 </h2>
               </div>
 
-              {/* Opciones Múltiple Choice (4 opciones) */}
-              <div className="grid grid-cols-1 gap-3.5">
+              {/* Opciones Múltiple Choice */}
+              <div className="grid grid-cols-1 gap-3">
                 {currentQuestion.options.map((optionText, idx) => {
                   const isSelected = selectedOption === idx;
                   const isCorrectOption = idx === currentQuestion.correctIndex;
 
                   let buttonStyle =
-                    "bg-[#15151E]/90 border-white/10 text-[#D0D0D2] hover:border-amber-400/60 hover:text-white hover:bg-[#1E1E2A]";
+                    "bg-[#0B0D12] border-[#232A38] text-[#D0D0D2] hover:border-[#38BDF8]/60 hover:text-white hover:bg-[#19202B]";
 
                   if (isLocked) {
                     if (isCorrectOption) {
                       buttonStyle =
-                        "bg-emerald-950/60 border-emerald-400 text-white shadow-[0_0_20px_rgba(16,185,129,0.25)]";
+                        "bg-emerald-950/60 border-emerald-400 text-white";
                     } else if (isSelected && !isCorrectOption) {
                       buttonStyle =
                         "bg-red-950/60 border-[#E10600] text-red-200";
                     } else {
                       buttonStyle =
-                        "bg-[#15151E]/40 border-white/5 text-[#8E8E93] opacity-60";
+                        "bg-[#0B0D12]/50 border-[#232A38]/50 text-[#8E96A4] opacity-55";
                     }
                   }
 
@@ -632,16 +629,16 @@ export default function TriviaGamePage() {
                       type="button"
                       disabled={isLocked}
                       onClick={() => handleSelectOption(idx)}
-                      className={`w-full text-left p-4 sm:p-5 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 cursor-pointer disabled:cursor-default ${buttonStyle}`}
+                      className={`w-full text-left p-4 rounded-xl border transition-all flex items-center justify-between gap-4 cursor-pointer disabled:cursor-default ${buttonStyle}`}
                     >
-                      <div className="flex items-center gap-3.5">
+                      <div className="flex items-center gap-3">
                         <span
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center font-mono text-xs font-black shrink-0 border ${
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center font-mono text-xs font-black shrink-0 border ${
                             isLocked && isCorrectOption
-                              ? "bg-emerald-500 text-[#09090D] border-emerald-300"
+                              ? "bg-emerald-500 text-[#0B0D12] border-emerald-300"
                               : isLocked && isSelected && !isCorrectOption
                               ? "bg-[#E10600] text-white border-red-300"
-                              : "bg-[#1F1F27] text-amber-400 border-white/10"
+                              : "bg-[#141820] text-[#38BDF8] border-[#232A38]"
                           }`}
                         >
                           {optionLetters[idx]}
@@ -666,39 +663,39 @@ export default function TriviaGamePage() {
             /* =============================================================== */
             /* 5. PANTALLA DE RESULTADOS FINALES                              */
             /* =============================================================== */
-            <div className="rounded-3xl bg-[#1F1F27]/80 backdrop-blur-xl border border-white/10 p-7 sm:p-10 shadow-2xl text-center space-y-8 animate-in fade-in duration-300">
-              <div className="w-20 h-20 rounded-3xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 mx-auto shadow-[0_0_30px_rgba(245,158,11,0.25)]">
-                <Trophy className="w-10 h-10" />
+            <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-7 sm:p-10 shadow-xl text-center space-y-6 animate-in fade-in duration-300">
+              <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mx-auto">
+                <Trophy className="w-8 h-8" />
               </div>
 
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black uppercase tracking-wider">
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>
-                    Puntaje Guardado • {triviaConfig.id.toUpperCase()}
+                    Puntaje Guardado • {triviaConfig.titulo}
                   </span>
                 </div>
-                <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
-                  Resultados de tu Trivia • GP de México
+                <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                  Resultados de tu Trivia
                 </h1>
-                <p className="text-sm text-[#8E8E93] max-w-md mx-auto">
+                <p className="text-xs sm:text-sm text-[#8E96A4] max-w-md mx-auto">
                   {score === 5
-                    ? "¡Pleno absoluto en el Hermanos Rodríguez! Tu conocimiento sobre el Gran Premio de México es legendario."
+                    ? "¡Pleno absoluto! Tu conocimiento de Fórmula 1 está en nivel campeonato."
                     : score >= 3
-                    ? "¡Gran desempeño en México! Tu resultado ha quedado registrado oficialmente."
-                    : "Tu participación en el GP de México ha quedado registrada. ¡Nos vemos en Brasil!"}
+                    ? "¡Gran desempeño! Tus aciertos ya se sumaron al Top 3 anual 2027."
+                    : "Tu participación quedó registrada. ¡A sumar en el próximo Gran Premio!"}
                 </p>
               </div>
 
               {/* Tarjeta de Puntaje Total */}
-              <div className="max-w-sm mx-auto rounded-2xl bg-[#15151E]/95 border border-white/10 p-6 space-y-1">
-                <p className="text-xs font-black uppercase tracking-widest text-[#8E8E93]">
+              <div className="max-w-sm mx-auto rounded-xl bg-[#0B0D12] border border-[#232A38] p-5 space-y-1">
+                <p className="text-xs font-black uppercase tracking-widest text-[#8E96A4]">
                   Puntaje Total Obtenido
                 </p>
-                <p className="text-4xl sm:text-5xl font-black font-mono text-white">
+                <p className="text-4xl font-black font-mono tabular-nums text-white">
                   {score}/{questions.length}
                 </p>
-                <p className="text-xs font-bold text-amber-400 pt-1">
+                <p className="text-xs font-bold text-emerald-400 pt-1 tabular-nums">
                   {score}/{questions.length} respuestas correctas (
                   {Math.round((score / questions.length) * 100)}%)
                 </p>
@@ -726,14 +723,11 @@ export default function TriviaGamePage() {
               </div>
 
               {/* Botón de retorno al Hub */}
-              <div className="flex items-center justify-center pt-4 border-t border-white/10">
-                <Link
-                  href="/minijuegos"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[0_0_25px_rgba(245,158,11,0.35)] transition-all"
-                >
+              <div className="flex items-center justify-center pt-4 border-t border-[#232A38]">
+                <GlassButton href="/minijuegos" variant="emerald" size="md">
                   <Gamepad2 className="w-4 h-4" />
                   <span>Volver al Hub de Minijuegos</span>
-                </Link>
+                </GlassButton>
               </div>
             </div>
           )}

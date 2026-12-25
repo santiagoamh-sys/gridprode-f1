@@ -7,6 +7,7 @@ import { normalizeDriverList, normalizeDnfCount } from "@/lib/scoringEngine";
 import { getCircuitImageUrl } from "@/data/f1InitialData";
 import { CircuitTrackSilhouette } from "@/components/CircuitTrackSilhouette";
 import { SprintBadgeIcon } from "@/components/SprintBadgeIcon";
+import { GlassButton } from "@/components/GlassButton";
 import {
   Clock,
   Zap,
@@ -53,19 +54,30 @@ export const GrandPrixCard: React.FC<GrandPrixCardProps> = ({ gp }) => {
   const dnfVal = normalizeDnfCount(res.dnf);
 
   return (
-    <div className="rounded-2xl bg-[#1F1F27] border border-[#2D2D38] p-6 flex flex-col justify-between hover:border-[#E10600]/40 transition-all shadow-xl">
-      <div>
-        {/* Encabezado de la Carrera con Silueta de Pista al lado del Nombre */}
+    <div className="relative overflow-hidden rounded-2xl bg-[#141820] border border-[#232A38] p-5 sm:p-6 flex flex-col justify-between hover:border-emerald-500/35 transition-all shadow-xl">
+      {/* Marca de agua SVG de la pista de fondo */}
+      <div
+        aria-hidden="true"
+        className="absolute -right-4 -bottom-4 opacity-[0.07] pointer-events-none w-44 h-44 flex items-center justify-center"
+      >
+        <CircuitTrackSilhouette
+          silueta={circuitImgUrl}
+          size="lg"
+          className="w-full h-full"
+        />
+      </div>
+
+      <div className="relative z-10">
+        {/* Encabezado de la Carrera */}
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="min-w-0 flex-1">
-            <CircuitTrackSilhouette
-              silueta={circuitImgUrl}
-              titulo={gp.nombre}
-              bandera={gp.bandera}
-              alt={`Silueta del circuito de ${gp.nombre}`}
-              size="md"
-            />
-            <p className="text-xs text-[#8E8E93] mt-1.5">
+            <div className="flex items-center gap-2">
+              {gp.bandera && <span className="text-xl shrink-0">{gp.bandera}</span>}
+              <h3 className="font-black text-white text-base sm:text-lg leading-tight tracking-tight truncate">
+                {gp.nombre}
+              </h3>
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
               {gp.ronda ? `Ronda ${gp.ronda} • ` : ""}
               {gp.circuito || gp.pais}
             </p>
@@ -75,10 +87,10 @@ export const GrandPrixCard: React.FC<GrandPrixCardProps> = ({ gp }) => {
           <div className="flex items-center gap-1.5 shrink-0">
             {gp.isSprint && <SprintBadgeIcon />}
             <span
-              className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md border ${
+              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
                 gp.estado === "finalizado"
-                  ? "bg-emerald-950/60 text-emerald-300 border-emerald-500/40"
-                  : "bg-[#15151E] text-[#D0D0D2] border-[#2D2D38]"
+                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                  : "bg-amber-500/15 text-amber-300 border-amber-500/30"
               }`}
             >
               {gp.estado}
@@ -87,9 +99,9 @@ export const GrandPrixCard: React.FC<GrandPrixCardProps> = ({ gp }) => {
         </div>
 
         {/* Fecha Límite / Qualy Start Time */}
-        <div className="bg-[#15151E] border border-[#2D2D38] rounded-xl p-3 mb-4 space-y-1">
+        <div className="bg-[#0B0D12] border border-[#232A38] rounded-xl p-3 mb-4 space-y-1">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-[#8E8E93] flex items-center gap-1.5 font-medium">
+            <span className="text-slate-400 flex items-center gap-1.5 font-medium">
               <Clock className="w-3.5 h-3.5 text-[#E10600]" />
               Cierre (60m antes Qualy):
             </span>
@@ -194,14 +206,12 @@ export const GrandPrixCard: React.FC<GrandPrixCardProps> = ({ gp }) => {
       </div>
 
       {/* Botón Acción para abrir el Wizard Paso a Paso */}
-      <button
+      <GlassButton
         type="button"
         onClick={() => openWizard(gp)}
-        className={`w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
-          isLocked
-            ? "bg-[#15151E] border border-[#2D2D38] text-[#8E8E93] hover:text-white"
-            : "text-white bg-[#E10600] hover:bg-[#B80500] shadow-[0_0_20px_rgba(225,6,0,0.35)]"
-        }`}
+        variant={isLocked ? "subtle" : "emerald"}
+        size="sm"
+        fullWidth
       >
         {isLocked ? (
           <>
@@ -214,7 +224,7 @@ export const GrandPrixCard: React.FC<GrandPrixCardProps> = ({ gp }) => {
             <span>CARGAR MI PRONÓSTICO</span>
           </>
         )}
-      </button>
+      </GlassButton>
     </div>
   );
 };

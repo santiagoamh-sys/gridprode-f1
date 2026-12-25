@@ -17,6 +17,8 @@ import { useF1Data } from "@/context/F1DataContext";
 import { getActiveMinigameGp } from "@/utils/minigameSchedule";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Navbar, isEmailInInitialAdmins } from "@/components/Navbar";
+import { GlassButton } from "@/components/GlassButton";
+import { SprintBadgeIcon } from "@/components/SprintBadgeIcon";
 import { ThemedTrophy } from "@/components/ThemedTrophy";
 import { BadgeTier } from "@/data/badgesData";
 import {
@@ -1481,20 +1483,17 @@ ${lines.join("\n")}
   const currentPerfectMedalTier = getPerfectLapMedalTier(vueltasPerfectas);
 
   return (
-    <div className="min-h-screen bg-[#15151E] racing-grid text-[#D0D0D2] flex flex-col select-none">
+    <div className="min-h-screen bg-[#0B0D12] text-[#D0D0D2] flex flex-col select-none">
         <Navbar />
 
-        <main className="flex-1 max-w-5xl w-full mx-auto px-2 sm:px-6 lg:px-8 py-3 sm:py-6 space-y-3 sm:space-y-5">
+        <main className="flex-1 max-w-5xl w-full mx-auto px-2 sm:px-6 lg:px-8 py-3 sm:py-6 pb-24 md:pb-10 space-y-3 sm:space-y-5">
           {/* Barra superior de retorno + Indicador de Intentos de la Semana (X / 5) */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/minijuegos"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1F1F27]/80 backdrop-blur-md border border-white/10 text-xs font-bold text-[#D0D0D2] hover:text-white hover:border-white/20 transition-all"
-              >
-                <ArrowLeft className="w-4 h-4 text-cyan-400" />
+              <GlassButton href="/minijuegos" variant="subtle" size="sm">
+                <ArrowLeft className="w-4 h-4 text-[#38BDF8]" />
                 <span>Volver al Hub</span>
-              </Link>
+              </GlassButton>
 
               {/* Botón de Edición (Solo Admin) */}
               {isAdmin && (
@@ -1990,36 +1989,34 @@ ${lines.join("\n")}
               </div>
 
               {/* Botones de Acción: Reiniciar (si quedan intentos de la semana) o Volver al Hub */}
-              <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row items-center justify-center gap-4">
+              <div className="pt-4 border-t border-[#232A38] flex flex-col sm:flex-row items-center justify-center gap-3">
                 {attemptsRemaining > 0 ? (
-                  <button
+                  <GlassButton
                     type="button"
                     disabled={isSavingLap}
                     onClick={handleResetToIdle}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-xs sm:text-sm font-black uppercase tracking-wider text-white shadow-[0_0_25px_rgba(6,182,212,0.4)] transition-all cursor-pointer"
+                    variant="cyan"
+                    size="md"
                   >
                     <RotateCcw className="w-4 h-4" />
                     <span>
                       Reiniciar Vuelta ({attemptsRemaining}{" "}
                       {attemptsRemaining === 1
-                        ? "intento semanal disponible"
-                        : "intentos semanales disponibles"}
+                        ? "intento disponible"
+                        : "intentos disponibles"}
                       )
                     </span>
-                  </button>
+                  </GlassButton>
                 ) : (
-                  <div className="px-5 py-3 rounded-2xl bg-[#15151E] border border-white/10 text-xs font-bold text-amber-300">
+                  <div className="px-5 py-3 rounded-xl bg-[#0B0D12] border border-[#232A38] text-xs font-bold text-amber-300">
                     ¡Ya completaste tus 5 intentos de la semana! Regresa la próxima semana.
                   </div>
                 )}
 
-                <Link
-                  href="/minijuegos"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-4 rounded-2xl bg-[#15151E] hover:bg-white/10 border border-white/15 text-xs sm:text-sm font-black uppercase tracking-wider text-white transition-all"
-                >
-                  <Gamepad2 className="w-4 h-4 text-cyan-400" />
-                  <span>Volver al Hub de Minijuegos</span>
-                </Link>
+                <GlassButton href="/minijuegos" variant="subtle" size="md">
+                  <Gamepad2 className="w-4 h-4 text-[#38BDF8]" />
+                  <span>Volver al Hub</span>
+                </GlassButton>
               </div>
             </div>
           ) : (
@@ -2028,40 +2025,43 @@ ${lines.join("\n")}
             /* =============================================================== */
             <div className="space-y-3 sm:space-y-4">
               {/* HUD Superior Compacto: Puntuación Acumulada y Desglose en Tiempo Real */}
-              <div className="rounded-2xl sm:rounded-3xl bg-[#1F1F27]/85 backdrop-blur-xl border border-white/10 p-3 sm:p-5 shadow-xl">
+              <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-3 sm:p-5 shadow-xl">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   {/* Título del circuito activo y Cronómetro de Vuelta (10.00s) */}
                   <div className="flex items-center justify-between sm:justify-start gap-3">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0">
+                      <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/35 flex items-center justify-center text-[#38BDF8] shrink-0">
                         <Gauge className="w-5 h-5 sm:w-6 sm:h-6" />
                       </div>
                       <div>
-                        <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400 block">
-                          {currentCircuit.grandPrix} • {formatTrackDirectionLabel(activeDirection)}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-black uppercase tracking-widest text-[#38BDF8] block">
+                            {currentCircuit.grandPrix} • {formatTrackDirectionLabel(activeDirection)}
+                          </span>
+                          {activeMinigameGp?.isSprint && <SprintBadgeIcon />}
+                        </div>
                         <h1 className="text-base sm:text-xl font-black text-white tracking-tight">
                           Vuelta Rápida • 10s
                         </h1>
                       </div>
                     </div>
 
-                    <div className="px-3 py-1 rounded-xl bg-[#15151E] border border-white/10 font-mono text-xs sm:text-sm font-black text-cyan-300">
+                    <div className="px-3 py-1 rounded-xl bg-[#0B0D12] border border-[#232A38] font-mono text-xs sm:text-sm font-black text-[#38BDF8] tabular-nums">
                       <span ref={timerDisplayRef}>0.00s / 10.00s</span>
                     </div>
                   </div>
 
                   {/* Puntos en tiempo real y desglose por color */}
                   <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-                    <div className="px-3.5 py-1.5 rounded-xl bg-[#15151E] border border-cyan-400/40 text-xs sm:text-sm font-black text-white shadow-[0_0_15px_rgba(6,182,212,0.15)]">
+                    <div className="px-3.5 py-1.5 rounded-xl bg-[#0B0D12] border border-[#38BDF8]/35 text-xs sm:text-sm font-black text-white tabular-nums">
                       Puntos:{" "}
-                      <span className="text-cyan-400 font-mono">
+                      <span className="text-[#38BDF8] font-mono">
                         {counts.totalPoints}
                       </span>{" "}
                       pts
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs font-black font-mono">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs font-black font-mono tabular-nums">
                       <span className="px-2 py-1 rounded-lg bg-purple-950/60 border border-purple-500/40 text-purple-300">
                         🟣 Violeta: {counts.violeta}
                       </span>
@@ -2080,7 +2080,7 @@ ${lines.join("\n")}
               </div>
 
               {/* Contenedor Interactivo del Trazado SVG Oficial Maximizado en Móvil */}
-              <div className="relative rounded-2xl sm:rounded-3xl bg-[#111118]/90 backdrop-blur-xl border border-white/10 p-1.5 sm:p-4 shadow-2xl overflow-hidden">
+              <div className="relative rounded-2xl bg-[#141820] border border-[#232A38] p-1.5 sm:p-4 shadow-xl overflow-hidden">
                 <div className="absolute -top-24 left-1/3 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
                 <div className="absolute -bottom-24 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
 

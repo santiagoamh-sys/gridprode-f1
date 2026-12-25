@@ -7,6 +7,8 @@ import { usePredictionWizard } from "@/context/PredictionWizardContext";
 import { useF1Data } from "@/context/F1DataContext";
 import { DriverGrid, DriverBadgeInfo } from "./DriverGrid";
 import { CircuitTrackSilhouette } from "./CircuitTrackSilhouette";
+import { SprintBadgeIcon } from "./SprintBadgeIcon";
+import { GlassButton } from "./GlassButton";
 import { getCircuitImageUrl } from "@/data/f1InitialData";
 import {
   X,
@@ -199,28 +201,30 @@ export const PredictionWizardModal: React.FC = () => {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#15151E]/95 backdrop-blur-md overflow-hidden animate-in fade-in duration-200">
-      {/* Barra superior fija del Wizard */}
-      <div className="border-b border-[#2D2D38] bg-[#1F1F27] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#0B0D12]/95 backdrop-blur-md overflow-hidden animate-in fade-in duration-200">
+      {/* Barra superior fija del Wizard con marca de agua SVG */}
+      <div className="relative overflow-hidden border-b border-[#232A38] bg-[#141820] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 shrink-0">
+        <div
+          aria-hidden="true"
+          className="absolute right-14 -top-4 opacity-[0.07] pointer-events-none w-32 h-32 flex items-center justify-center"
+        >
+          <CircuitTrackSilhouette
+            silueta={getCircuitImageUrl(activeGp)}
+            alt={activeGp.nombre}
+            size="md"
+            className="w-full h-full"
+          />
+        </div>
+        <div className="relative z-10 flex items-center gap-3 min-w-0">
           <span className="text-2xl shrink-0">{activeGp.bandera || "🏁"}</span>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h2 className="text-sm sm:text-base font-black text-white truncate">
                 {activeGp.nombre}
               </h2>
-              <CircuitTrackSilhouette
-                silueta={getCircuitImageUrl(activeGp)}
-                alt={activeGp.nombre}
-                size="sm"
-              />
-              {activeGp.isSprint && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full shrink-0">
-                  <Zap className="w-3 h-3 fill-amber-300" /> Sprint
-                </span>
-              )}
+              {activeGp.isSprint && <SprintBadgeIcon />}
             </div>
-            <p className="text-[11px] text-[#8E8E93] truncate">
+            <p className="text-[11px] text-slate-400 truncate">
               {activeGp.circuito || activeGp.pais} &bull; Paso {currentStep} de{" "}
               {totalSteps}
             </p>
@@ -1191,28 +1195,28 @@ export const PredictionWizardModal: React.FC = () => {
 
       {/* Barra inferior de navegación del Wizard */}
       {!isLockedByTime && !loadingExisting && (
-        <div className="border-t border-[#2D2D38] bg-[#1F1F27] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 shrink-0">
-          <button
-            type="button"
+        <div className="border-t border-[#232A38] bg-[#141820] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 shrink-0">
+          <GlassButton
+            variant="subtle"
+            size="sm"
             onClick={prevStep}
             disabled={currentStep === 1 || submitting}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-[#15151E] border border-[#2D2D38] text-[#D0D0D2] hover:text-white disabled:opacity-40 transition-colors"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Paso Anterior</span>
-          </button>
+          </GlassButton>
 
           {savedSuccess ? (
-            <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black uppercase tracking-wider">
+            <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-black uppercase tracking-wider">
               <Check className="w-4 h-4" />
-              <span>¡Pronóstico Guardado en Firestore!</span>
+              <span>¡Pronóstico Guardado!</span>
             </div>
           ) : currentStep < totalSteps ? (
-            <button
-              type="button"
+            <GlassButton
+              variant="cyan"
+              size="md"
               onClick={nextStep}
               disabled={!canProceedCurrentStep()}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-[#E10600] hover:bg-[#b80500] text-white disabled:opacity-40 shadow-[0_0_20px_rgba(225,6,0,0.4)] transition-all"
             >
               <span>
                 {currentStep === 4
@@ -1220,13 +1224,13 @@ export const PredictionWizardModal: React.FC = () => {
                   : "Siguiente Paso"}
               </span>
               <ChevronRight className="w-4 h-4" />
-            </button>
+            </GlassButton>
           ) : (
-            <button
-              type="button"
+            <GlassButton
+              variant="emerald"
+              size="md"
               onClick={handleFinalSubmit}
               disabled={!canProceedCurrentStep() || submitting}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-[#E10600] hover:bg-[#b80500] text-white disabled:opacity-40 shadow-[0_0_25px_rgba(225,6,0,0.5)] transition-all"
             >
               {submitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -1235,10 +1239,10 @@ export const PredictionWizardModal: React.FC = () => {
               )}
               <span>
                 {submitting
-                  ? "Guardando en Firestore..."
-                  : "Confirmar y Guardar Ticket"}
+                  ? "Guardando..."
+                  : "Guardar Pronóstico"}
               </span>
-            </button>
+            </GlassButton>
           )}
         </div>
       )}

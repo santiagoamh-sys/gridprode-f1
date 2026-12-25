@@ -26,13 +26,14 @@ import {
   Zap,
 } from "lucide-react";
 import { CustomF1Car } from "@/components/CustomF1Car";
+import { GlassButton } from "@/components/GlassButton";
 
 export default function RankingPage() {
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-[#15151E] racing-grid text-[#D0D0D2] flex flex-col">
+      <div className="min-h-screen bg-[#0B0D12] text-slate-200 flex flex-col">
         <Navbar />
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10 space-y-6">
           <RankingContent />
         </main>
       </div>
@@ -204,35 +205,35 @@ function RankingContent() {
   return (
     <div className="space-y-6">
       {/* Cabecera */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#1F1F27] border border-[#2D2D38] rounded-2xl p-6 shadow-xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#141820] border border-[#232A38] rounded-2xl p-5 sm:p-6 shadow-xl">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
             <Medal className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Leaderboard Global • Campeonato GridProde
+            <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">
+              Tabla General • Campeonato 2027
             </h1>
-            <p className="text-xs text-[#8E8E93] mt-0.5">
-              Clasificación general ordenada por puntos totales y desglose por
-              Gran Premio.
+            <p className="text-xs text-slate-400 mt-0.5">
+              Clasificación ordenada por puntos totales de la temporada y desglose por Gran Premio.
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
+        <GlassButton
+          variant="subtle"
+          size="sm"
           onClick={loadLeaderboard}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#15151E] border border-[#2D2D38] text-[#D0D0D2] hover:text-white self-start sm:self-auto"
+          className="self-start sm:self-auto"
         >
           <RefreshCw
-            className={`w-3.5 h-3.5 text-[#E10600] ${
+            className={`w-3.5 h-3.5 text-sky-400 ${
               loading ? "animate-spin" : ""
             }`}
           />
-          <span>Actualizar Ranking</span>
-        </button>
+          <span>Actualizar Tabla</span>
+        </GlassButton>
       </div>
 
       {loading ? (
@@ -267,12 +268,16 @@ function RankingContent() {
             return (
               <div
                 key={u.uid}
-                className={`rounded-2xl bg-[#1F1F27] border transition-all overflow-hidden shadow-lg ${
+                className={`rounded-2xl bg-[#141820] border transition-all overflow-hidden shadow-lg ${
                   isCurrentUser
-                    ? "border-[#E10600] ring-1 ring-[#E10600]/40"
+                    ? "border-emerald-400/60 ring-1 ring-emerald-400/25 shadow-[0_0_24px_rgba(16,185,129,0.12)]"
                     : rank === 1
-                    ? "border-amber-500/50"
-                    : "border-[#2D2D38]"
+                    ? "border-[#ffd700]/45"
+                    : rank === 2
+                    ? "border-slate-300/35"
+                    : rank === 3
+                    ? "border-[#cd7f32]/45"
+                    : "border-[#232A38]"
                 }`}
               >
                 <div
@@ -281,36 +286,24 @@ function RankingContent() {
                   }
                   className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer hover:bg-white/[0.02]"
                 >
-                  {/* Posición + Foto de Google + Datos del Participante */}
-                  <div className="flex items-center gap-3.5 min-w-0">
+                  {/* Posición + Auto + Datos del Participante */}
+                  <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-10 h-10 rounded-xl font-mono text-sm font-black flex items-center justify-center shrink-0 ${
+                      className={`w-9 h-9 rounded-xl font-mono tabular-nums text-xs font-black flex items-center justify-center shrink-0 border ${
                         rank === 1
-                          ? "bg-amber-500 text-black shadow-[0_0_15px_rgba(245,158,11,0.4)]"
+                          ? "bg-[#ffd700]/15 text-[#ffd700] border-[#ffd700]/45"
                           : rank === 2
-                          ? "bg-zinc-300 text-black"
+                          ? "bg-slate-300/15 text-slate-200 border-slate-300/40"
                           : rank === 3
-                          ? "bg-amber-700 text-white"
-                          : "bg-[#15151E] text-[#8E8E93] border border-[#2D2D38]"
+                          ? "bg-[#cd7f32]/15 text-[#e69a52] border-[#cd7f32]/45"
+                          : "bg-[#0B0D12] text-slate-400 border-[#232A38]"
                       }`}
                     >
-                      #{rank}
+                      P{rank}
                     </div>
 
-                    {u.photoURL ? (
-                      <img
-                        src={u.photoURL}
-                        alt={u.nombre || "Participante"}
-                        className="w-11 h-11 rounded-full object-cover ring-2 ring-[#E10600]/40 shrink-0"
-                      />
-                    ) : (
-                      <div className="w-11 h-11 rounded-full bg-[#15151E] border border-[#2D2D38] flex items-center justify-center text-[#D0D0D2] shrink-0">
-                        <UserIcon className="w-5 h-5" />
-                      </div>
-                    )}
-
-                    {/* Render miniatura del CustomF1Car */}
-                    <div className="shrink-0 w-14 sm:w-16 h-8 bg-black/40 border border-[#2D2D38] rounded-lg p-1 flex items-center justify-center overflow-hidden shadow-inner">
+                    {/* Render miniatura del CustomF1Car como avatar principal */}
+                    <div className="shrink-0 w-16 h-9 bg-[#0B0D12] border border-[#232A38] rounded-xl p-1 flex items-center justify-center overflow-hidden">
                       <CustomF1Car
                         modelo={u.modeloAuto}
                         diseno={u.disenoAuto}
@@ -322,33 +315,33 @@ function RankingContent() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         {u.nombre_escuderia ? (
-                          <p className="text-sm sm:text-base font-black text-white truncate">
+                          <p className="text-sm font-black text-white truncate">
                             {u.nombre_escuderia}
                           </p>
                         ) : (
-                          <p className="text-sm sm:text-base font-semibold text-[#8E8E93] italic truncate">
+                          <p className="text-sm font-semibold text-slate-400 italic truncate">
                             Escudería en Formación
                           </p>
                         )}
                         {isCurrentUser && (
-                          <span className="text-[10px] font-black uppercase bg-[#E10600] text-white px-2 py-0.5 rounded">
+                          <span className="text-[9px] font-black uppercase bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 px-2 py-0.5 rounded-full">
                             Tú
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-[#8E8E93]">
-                        <span className="text-zinc-400 font-medium">
-                          Piloto: {u.nombre || u.displayName || "Piloto"}
+                      <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-slate-400">
+                        <span className="text-slate-400 font-medium">
+                          @{u.nombre || u.displayName || "Piloto"}
                         </span>
                         {favDriver && (
-                          <span className="inline-flex items-center gap-1">
-                            🏎️ {favDriver.nombre}
+                          <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                            • {favDriver.nombre}
                           </span>
                         )}
                         {favTeam && (
-                          <span className="inline-flex items-center gap-1">
+                          <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
                             <span
-                              className="w-2 h-2 rounded-full"
+                              className="w-1.5 h-1.5 rounded-full"
                               style={{ backgroundColor: favTeam.color_hex }}
                             />
                             {favTeam.nombre}
@@ -408,19 +401,19 @@ function RankingContent() {
                   </div>
 
                   {/* Puntaje Total */}
-                  <div className="flex items-center justify-between lg:justify-end gap-4 pt-2 lg:pt-0 border-t lg:border-t-0 border-[#2D2D38] shrink-0">
+                  <div className="flex items-center justify-between lg:justify-end gap-4 pt-2 lg:pt-0 border-t lg:border-t-0 border-[#232A38] shrink-0">
                     <div className="text-left lg:text-right">
-                      <p className="text-[10px] uppercase tracking-wider font-bold text-[#8E8E93]">
+                      <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400">
                         Puntos Totales
                       </p>
-                      <p className="text-xl font-black font-mono text-amber-400">
+                      <p className="text-xl font-black font-mono tabular-nums text-white">
                         {row.total}{" "}
-                        <span className="text-xs font-normal text-[#8E8E93]">
+                        <span className="text-xs font-sans font-normal text-slate-400">
                           pts
                         </span>
                       </p>
                     </div>
-                    <div className="p-2 rounded-xl bg-[#15151E] border border-[#2D2D38] text-[#8E8E93]">
+                    <div className="p-2 rounded-xl bg-[#0B0D12] border border-[#232A38] text-slate-400">
                       {isExpanded ? (
                         <ChevronUp className="w-4 h-4" />
                       ) : (
@@ -432,15 +425,15 @@ function RankingContent() {
 
                 {/* Panel desplegable con el desglose detallado por cada Gran Premio */}
                 {isExpanded && (
-                  <div className="bg-[#15151E] border-t border-[#2D2D38] p-5 space-y-3">
+                  <div className="bg-[#0B0D12]/90 border-t border-[#232A38] p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-[#E10600]">
+                      <h4 className="text-xs font-black uppercase tracking-wider text-sky-400">
                         Desglose de Puntos por Gran Premio
                       </h4>
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-semibold text-zinc-300 bg-[#252530] border border-[#3D3D4E] px-2.5 py-0.5 rounded-lg flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-slate-300 bg-[#141820] border border-[#232A38] px-2.5 py-0.5 rounded-lg flex items-center gap-1.5">
                           <span>Puntos GPs:</span>
-                          <strong className="font-mono text-white">
+                          <strong className="font-mono tabular-nums text-white">
                             {row.puntos_gps} pts
                           </strong>
                         </span>

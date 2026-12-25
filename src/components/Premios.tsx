@@ -15,6 +15,7 @@ import {
   BadgeProgressInfo,
 } from "@/data/badgesData";
 import { ThemedTrophy } from "@/components/ThemedTrophy";
+import { GlassButton } from "@/components/GlassButton";
 import {
   Trophy,
   Award,
@@ -225,62 +226,62 @@ export const Premios: React.FC = () => {
   return (
     <div className="space-y-8 animate-fadeIn">
       {/* Cabecera Principal */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-[#1F1F27]/90 via-[#181822]/80 to-[#12121A]/90 border border-[#2D2D38] p-6 sm:p-8 backdrop-blur-xl shadow-2xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-[#E10600]/10 via-amber-500/5 to-transparent rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-10 -left-10 w-80 h-80 bg-gradient-to-tr from-[#ffd700]/10 to-transparent rounded-full blur-3xl pointer-events-none" />
+      <div className="relative rounded-2xl overflow-hidden bg-[#141820] border border-[#232A38] p-5 sm:p-7 shadow-xl">
+        <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#E10600] via-amber-400/60 to-transparent" />
 
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E10600]/10 border border-[#E10600]/30 text-[#E10600] text-xs font-black tracking-wider uppercase">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-black tracking-wider uppercase">
               <Trophy className="w-3.5 h-3.5" />
-              Vitrina Oficial F1
+              Vitrina Oficial • Temporada 2027
             </div>
-            <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight flex items-center gap-3">
-              Vitrina de Trofeos
-              <Sparkle className="w-6 h-6 text-amber-400 animate-pulse hidden sm:inline" />
+            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2.5">
+              Vitrina de 16 Copas
+              <Sparkle className="w-5 h-5 text-amber-400 hidden sm:inline" />
             </h1>
-            <p className="text-sm sm:text-base text-[#9E9EA8] max-w-2xl leading-relaxed">
-              Toca cada trofeo para inspeccionar sus requisitos y detalles. Consigue aciertos en cada Gran Premio para evolucionar tus copas de Bronce a Plata y Oro.
+            <p className="text-xs sm:text-sm text-slate-400 max-w-2xl leading-relaxed">
+              Tocá cada copa para ver sus requisitos y tu progreso numérico. Evolucionan de Bronce a Plata y Oro al superar cada umbral.
             </p>
           </div>
 
           <div className="flex items-center gap-3 self-start lg:self-auto">
-            <button
+            <GlassButton
+              variant="subtle"
+              size="sm"
               onClick={handleManualRefresh}
               disabled={refreshing}
               title="Sincronizar progreso de Firebase"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-[#D0D0D2] bg-[#15151E]/80 hover:bg-[#1F1F27] border border-[#2D2D38] hover:border-white/20 transition-all disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#E10600]" : ""}`} />
-              <span className="hidden sm:inline">Actualizar</span>
-            </button>
+              <RefreshCw className={`w-3.5 h-3.5 text-sky-400 ${refreshing ? "animate-spin" : ""}`} />
+              <span>Actualizar</span>
+            </GlassButton>
           </div>
         </div>
 
         {/* Tarjetas de Resumen de Nivel */}
-        <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 relative z-10">
-          <div className="rounded-2xl bg-[#15151E]/70 border border-[#2D2D38] p-4 flex flex-col justify-between backdrop-blur-md">
+        <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 relative z-10">
+          <div className="rounded-xl bg-[#0B0D12] border border-[#232A38] p-3.5 flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E93]">
-                Colección
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Desbloqueadas
               </span>
-              <Award className="w-4 h-4 text-[#D0D0D2]" />
+              <Award className="w-4 h-4 text-slate-300" />
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-black text-white">{stats.unlocked}</span>
-              <span className="text-xs text-[#8E8E93] font-medium">/ {stats.total}</span>
+            <div className="mt-1.5 flex items-baseline gap-1.5 font-mono tabular-nums">
+              <span className="text-2xl font-black text-white">{stats.unlocked}</span>
+              <span className="text-xs text-slate-400 font-medium">/ {stats.total}</span>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-[#15151E]/70 border border-[#cd7f32]/40 p-4 flex flex-col justify-between backdrop-blur-md shadow-[0_0_15px_rgba(205,127,50,0.15)]">
+          <div className="rounded-xl bg-[#0B0D12] border border-[#cd7f32]/40 p-3.5 flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#cd7f32]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#cd7f32]">
                 Bronce
               </span>
               <Medal className="w-4 h-4 text-[#cd7f32]" />
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-black text-[#cd7f32]">{stats.bronceCount}</span>
+            <div className="mt-1.5 flex items-baseline gap-1.5 font-mono tabular-nums">
+              <span className="text-2xl font-black text-[#cd7f32]">{stats.bronceCount}</span>
               <span className="text-xs text-[#8E8E93]">trofeos</span>
             </div>
           </div>
@@ -415,36 +416,36 @@ const CompactTrophyCard: React.FC<CompactTrophyCardProps> = ({
   const cardStyle = useMemo(() => {
     if (isLocked) {
       return {
-        borderClass: "border border-[#2D2D38]",
-        bgClass: "bg-[#161622]/55 opacity-65 hover:opacity-95",
+        borderClass: "border border-[#232A38]",
+        bgClass: "bg-[#141820]/70 opacity-65 hover:opacity-95",
         shadow: "none",
         radial: "none",
-        barColor: rawValue > 0 ? "#6B7280" : "#4B4B58",
+        barColor: rawValue > 0 ? "#64748B" : "#334155",
       };
     }
     if (tier === "oro") {
       return {
-        borderClass: "border-2 border-[#ffd700]",
-        bgClass: "bg-[#1D1D2B]/90",
-        shadow: "0 0 20px rgba(255, 215, 0, 0.45), inset 0 0 15px rgba(255, 215, 0, 0.08)",
-        radial: "radial-gradient(ellipse at 50% 20%, rgba(255, 215, 0, 0.22), transparent 70%)",
+        borderClass: "border-2 border-[#ffd700]/80",
+        bgClass: "bg-[#141820]",
+        shadow: "0 0 20px rgba(255, 215, 0, 0.3), inset 0 0 15px rgba(255, 215, 0, 0.06)",
+        radial: "radial-gradient(ellipse at 50% 20%, rgba(255, 215, 0, 0.16), transparent 70%)",
         barColor: "#ffd700",
       };
     }
     if (tier === "plata") {
       return {
-        borderClass: "border-2 border-[#c0c0c0]",
-        bgClass: "bg-[#1D1D2B]/90",
-        shadow: "0 0 18px rgba(192, 192, 192, 0.38), inset 0 0 12px rgba(192, 192, 192, 0.06)",
-        radial: "radial-gradient(ellipse at 50% 20%, rgba(192, 192, 192, 0.18), transparent 70%)",
+        borderClass: "border-2 border-[#c0c0c0]/75",
+        bgClass: "bg-[#141820]",
+        shadow: "0 0 18px rgba(192, 192, 192, 0.28), inset 0 0 12px rgba(192, 192, 192, 0.05)",
+        radial: "radial-gradient(ellipse at 50% 20%, rgba(192, 192, 192, 0.14), transparent 70%)",
         barColor: "#c0c0c0",
       };
     }
     return {
-      borderClass: "border-2 border-[#cd7f32]",
-      bgClass: "bg-[#1D1D2B]/90",
-      shadow: "0 0 18px rgba(205, 127, 50, 0.38), inset 0 0 12px rgba(205, 127, 50, 0.06)",
-      radial: "radial-gradient(ellipse at 50% 20%, rgba(205, 127, 50, 0.18), transparent 70%)",
+      borderClass: "border-2 border-[#cd7f32]/80",
+      bgClass: "bg-[#141820]",
+      shadow: "0 0 18px rgba(205, 127, 50, 0.28), inset 0 0 12px rgba(205, 127, 50, 0.05)",
+      radial: "radial-gradient(ellipse at 50% 20%, rgba(205, 127, 50, 0.14), transparent 70%)",
       barColor: "#cd7f32",
     };
   }, [isLocked, tier, rawValue]);

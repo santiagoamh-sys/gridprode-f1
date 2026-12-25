@@ -1,9 +1,13 @@
 "use client";
 
-import React, { useMemo } from "react";
-import Link from "next/link";
+import React, { useMemo, useEffect, useState } from "react";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase/config";
+import { useAuth } from "@/context/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Navbar } from "@/components/Navbar";
+import { GlassButton } from "@/components/GlassButton";
+import { SprintBadgeIcon } from "@/components/SprintBadgeIcon";
 import { useF1Data } from "@/context/F1DataContext";
 import { getActiveMinigameGp } from "@/utils/minigameSchedule";
 import { CircuitTrackSilhouette } from "@/components/CircuitTrackSilhouette";
@@ -22,7 +26,9 @@ import {
 } from "lucide-react";
 
 export default function MinijuegosHubPage() {
+  const { user } = useAuth();
   const { grandPrixList, allGrandPrixList } = useF1Data();
+  const [vueltaAttempts, setVueltaAttempts] = useState<number>(0);
 
   // Carrera Activa de Minijuegos: primer GP de 2027 ordenado por ronda cuyo estado no sea "finalizado"
   const carreraActiva: GrandPrix | null = useMemo(() => {
@@ -32,6 +38,28 @@ export default function MinijuegosHubPage() {
         : grandPrixList;
     return getActiveMinigameGp(source);
   }, [grandPrixList, allGrandPrixList]);
+
+  useEffect(() => {
+    if (!db || !user?.uid || !carreraActiva?.id) return;
+    let active = true;
+    getDoc(doc(db, "users", user.uid, "intentosVuelta", carreraActiva.id))
+      .then((snap) => {
+        if (!active) return;
+        if (snap.exists()) {
+          const data = snap.data();
+          const count = Number(data?.intentosUsados ?? data?.intentos ?? 0);
+          setVueltaAttempts(Number.isFinite(count) ? count : 0);
+        } else {
+          setVueltaAttempts(0);
+        }
+      })
+      .catch(() => {
+        if (active) setVueltaAttempts(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.uid, carreraActiva?.id]);
 
   const games = useMemo(
     () => [
@@ -46,119 +74,105 @@ export default function MinijuegosHubPage() {
         badgeIcon: Zap,
         badgeText: "Reflejos en ms",
         accentColor: "#E10600",
-        glowClass:
-          "hover:border-[#E10600]/60 hover:shadow-[0_0_35px_rgba(225,6,0,0.2)]",
-        buttonClass:
-          "bg-[#E10600] hover:bg-[#b80500] text-white shadow-[0_0_20px_rgba(225,6,0,0.4)]",
+        buttonVariant: "subtle" as const,
       },
       {
         id: "trivia",
         title: "Trivia Semanal",
-        subtitle: `Desafío Contrarreloj • ${carreraActiva?.nombre || "Temporada 2027"}`,
+        subtitle: `${carreraActiva?.nombre || "Temporada 2027"}`,
         description:
-          "Demuestra cuánto sabes de la historia y actualidad de la Fórmula 1. Responde 5 preguntas de opción múltiple del GP activo con 15 segundos por pregunta y suma para el Top 3 anual.",
+          "Responde 5 preguntas de opción múltiple del GP activo con 15 segundos por pregunta y suma aciertos para el Top 3 anual 2027.",
         href: "/minijuegos/trivia",
         icon: Brain,
         badgeIcon: HelpCircle,
-        badgeText: "15s por pregunta",
-        accentColor: "#F59E0B",
-        glowClass:
-          "hover:border-amber-500/60 hover:shadow-[0_0_35px_rgba(245,158,11,0.2)]",
-        buttonClass:
-          "bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white shadow-[0_0_20px_rgba(245,158,11,0.35)]",
+        badgeText: "5 preguntas • 15s",
+        accentColor: "#10B981",
+        buttonVariant: "emerald" as const,
       },
       {
         id: "vuelta",
         title: "Vuelta Rápida",
-        subtitle: `Precisión en Apex • ${carreraActiva?.nombre || "Próximo GP"}`,
-        description: `Domina los 8 APEX de ${carreraActiva?.circuito || "el circuito activo"} en una vuelta lanzada de 10 segundos. Desbloqueado para competir con 5 intentos esta semana.`,
+        subtitle: `${carreraActiva?.nombre || "Próximo GP"}`,
+        description: `Domina los 8 APEX de ${carreraActiva?.circuito || "el circuito activo"} en una vuelta lanzada de 10 segundos. El mejor de la fecha suma +1 pt extra.`,
         href: carreraActiva
           ? `/minijuegos/vuelta?gp=${carreraActiva.id}`
           : "/minijuegos/vuelta",
         icon: Gauge,
         badgeIcon: Flag,
-        badgeText: "5 intentos / semana",
-        accentColor: "#06B6D4",
-        glowClass:
-          "hover:border-cyan-500/60 hover:shadow-[0_0_35px_rgba(6,182,212,0.2)]",
-        buttonClass:
-          "bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-[0_0_20px_rgba(6,182,212,0.35)]",
+        badgeText: `${Math.min(vueltaAttempts, 5)}/5 intentos`,
+        accentColor: "#38BDF8",
+        buttonVariant: "cyan" as const,
       },
     ],
-    [carreraActiva]
+    [carreraActiva, vueltaAttempts]
   );
 
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-[#15151E] racing-grid text-[#D0D0D2] flex flex-col">
+      <div className="min-h-screen bg-[#0B0D12] text-[#D0D0D2] flex flex-col">
         <Navbar />
 
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-10">
+        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 md:pb-10 space-y-6">
           {/* Encabezado del Hub */}
-          <div className="relative overflow-hidden rounded-3xl bg-[#1F1F27]/80 backdrop-blur-xl border border-white/10 p-6 sm:p-10 shadow-2xl">
-            <div className="absolute -top-24 -right-24 w-72 h-72 bg-[#E10600]/15 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-24 -left-24 w-72 h-72 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-
-            <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="space-y-3 max-w-2xl">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E10600]/15 border border-[#E10600]/30 text-[#E10600] text-xs font-black uppercase tracking-wider">
-                  <Gamepad2 className="w-4 h-4" />
-                  <span>Zona Arcade • GridProde F1</span>
+          <div className="relative overflow-hidden rounded-2xl bg-[#141820] border border-[#232A38] p-5 sm:p-7 shadow-xl">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-2 max-w-2xl">
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#E10600]/10 border border-[#E10600]/30 text-[#E10600] text-[10px] font-black uppercase tracking-wider">
+                  <Gamepad2 className="w-3.5 h-3.5" />
+                  <span>Zona Arcade • Temporada 2027</span>
                 </div>
-                <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
-                  Hub de <span className="text-[#E10600]">Minijuegos</span>
+                <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                  Hub de Minijuegos
                 </h1>
-                <p className="text-sm sm:text-base text-[#8E8E93] leading-relaxed">
-                  Entrena tus reflejos de largada y pon a prueba tu conocimiento
-                  del Gran Circo entre cada fin de semana de carrera.
+                <p className="text-xs sm:text-sm text-[#8E96A4] leading-relaxed">
+                  Entrena tus reflejos de largada, sumá aciertos en la Trivia Semanal y peleá por el +1 pt extra en Vuelta Rápida.
                 </p>
               </div>
 
-              <div className="hidden md:flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#15151E]/90 border border-white/10 shrink-0">
-                <Sparkles className="w-5 h-5 text-amber-400" />
-                <div>
-                  <p className="text-xs font-black text-white uppercase tracking-wider">
-                    3 Modos Disponibles
-                  </p>
-                  <p className="text-[11px] text-[#8E8E93]">
-                    Compite cada semana de GP
-                  </p>
+              {carreraActiva && (
+                <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#0B0D12] border border-[#232A38] shrink-0">
+                  <span className="text-2xl leading-none">{carreraActiva.bandera}</span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-[10px] font-black text-[#38BDF8] uppercase tracking-wider">
+                        GP Activo • R{carreraActiva.ronda}
+                      </p>
+                      {carreraActiva.isSprint && <SprintBadgeIcon />}
+                    </div>
+                    <p className="text-xs font-black text-white truncate">
+                      {carreraActiva.nombre}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
 
-          {/* Grilla de Tarjetas Grandes de Juegos */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
+          {/* Grilla de 3 Tarjetas de Juegos */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {games.map((game) => {
               const Icon = game.icon;
               const BadgeIcon = game.badgeIcon;
               return (
                 <div
                   key={game.id}
-                  className={`group relative rounded-3xl bg-[#1F1F27]/75 backdrop-blur-xl border border-white/10 p-7 sm:p-9 flex flex-col justify-between transition-all duration-300 shadow-xl ${game.glowClass}`}
+                  className="group relative rounded-2xl bg-[#141820] border border-[#232A38] hover:border-[#323C50] p-5 sm:p-6 flex flex-col justify-between transition-all shadow-lg overflow-hidden"
                 >
-                  {/* Luz ambiental superior */}
-                  <div
-                    className="absolute top-0 right-0 w-48 h-48 rounded-full blur-3xl opacity-15 group-hover:opacity-30 transition-opacity pointer-events-none"
-                    style={{ backgroundColor: game.accentColor }}
-                  />
-
-                  <div className="space-y-5 relative z-10">
+                  <div className="space-y-4 relative z-10">
                     {/* Fila superior: Ícono principal + Badge */}
-                    <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-start justify-between gap-3">
                       <div
-                        className="w-16 h-16 rounded-2xl flex items-center justify-center border transition-transform duration-300 group-hover:scale-105"
+                        className="w-12 h-12 rounded-xl flex items-center justify-center border shrink-0"
                         style={{
-                          backgroundColor: `${game.accentColor}20`,
-                          borderColor: `${game.accentColor}50`,
+                          backgroundColor: `${game.accentColor}15`,
+                          borderColor: `${game.accentColor}40`,
                           color: game.accentColor,
                         }}
                       >
-                        <Icon className="w-8 h-8" />
+                        <Icon className="w-6 h-6" />
                       </div>
 
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#15151E]/90 border border-white/10 text-xs font-bold text-[#D0D0D2]">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0B0D12] border border-[#232A38] text-[11px] font-bold text-[#D0D0D2] tabular-nums">
                         <BadgeIcon
                           className="w-3.5 h-3.5"
                           style={{ color: game.accentColor }}
@@ -168,43 +182,48 @@ export default function MinijuegosHubPage() {
                     </div>
 
                     {/* Textos del juego */}
-                    <div className="space-y-2">
-                      <p
-                        className="text-xs font-black uppercase tracking-widest truncate"
-                        style={{ color: game.accentColor }}
-                      >
-                        {game.subtitle}
-                      </p>
-                      <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <p
+                          className="text-[11px] font-black uppercase tracking-wider truncate"
+                          style={{ color: game.accentColor }}
+                        >
+                          {game.subtitle}
+                        </p>
+                        {game.id !== "semaforo" && carreraActiva?.isSprint && (
+                          <SprintBadgeIcon />
+                        )}
+                      </div>
+                      <h2 className="text-xl font-black text-white tracking-tight">
                         {game.title}
                       </h2>
-                      <p className="text-sm text-[#8E8E93] leading-relaxed pt-1">
+                      <p className="text-xs text-[#8E96A4] leading-relaxed">
                         {game.description}
                       </p>
                     </div>
 
                     {/* Trazado / Silueta Oficial del Circuito Activo para Vuelta Rápida */}
                     {game.id === "vuelta" && carreraActiva && (
-                      <div className="p-3.5 rounded-2xl bg-black/40 border border-white/10 flex flex-col items-center justify-center relative overflow-hidden shadow-inner group-hover:border-cyan-500/40 transition-colors">
-                        <div className="w-full flex items-center justify-between mb-2">
+                      <div className="p-3 rounded-xl bg-[#0B0D12] border border-[#232A38] flex flex-col items-center justify-center relative overflow-hidden">
+                        <div className="w-full flex items-center justify-between mb-1.5">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-base">{carreraActiva.bandera}</span>
-                            <span className="text-[10px] font-black uppercase tracking-wider text-[#8E8E93]">
+                            <span className="text-sm">{carreraActiva.bandera}</span>
+                            <span className="text-[10px] font-black uppercase tracking-wider text-[#8E96A4]">
                               Circuito Activo
                             </span>
                           </div>
-                          <span className="text-[10px] font-mono text-cyan-400 font-bold bg-cyan-500/10 border border-cyan-400/20 px-2 py-0.5 rounded-full">
-                            Semana de GP
+                          <span className="text-[10px] font-mono text-[#38BDF8] font-bold bg-[#38BDF8]/10 border border-[#38BDF8]/25 px-2 py-0.5 rounded-full">
+                            R{carreraActiva.ronda}
                           </span>
                         </div>
 
-                        <div className="h-24 w-full flex items-center justify-center py-1">
+                        <div className="h-20 w-full flex items-center justify-center py-1">
                           <CircuitTrackSilhouette
                             silueta={getCircuitImageUrl(carreraActiva)}
                             titulo={carreraActiva.nombre}
                             bandera={carreraActiva.bandera}
                             size="md"
-                            className="max-h-full drop-shadow-[0_0_12px_rgba(6,182,212,0.3)]"
+                            className="max-h-full opacity-90"
                           />
                         </div>
 
@@ -215,15 +234,17 @@ export default function MinijuegosHubPage() {
                     )}
                   </div>
 
-                  {/* Botón de Acción */}
-                  <div className="pt-6 mt-6 border-t border-white/10 relative z-10">
-                    <Link
+                  {/* Botón de Acción con GlassButton */}
+                  <div className="pt-4 mt-5 border-t border-[#232A38] relative z-10">
+                    <GlassButton
                       href={game.href}
-                      className={`w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-2xl text-sm font-black uppercase tracking-wider transition-all ${game.buttonClass}`}
+                      variant={game.buttonVariant}
+                      size="md"
+                      fullWidth
                     >
                       <Play className="w-4 h-4 fill-current" />
                       <span>Jugar</span>
-                    </Link>
+                    </GlassButton>
                   </div>
                 </div>
               );

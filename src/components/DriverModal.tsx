@@ -17,6 +17,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { fetchDriverStats } from "@/services/driverStatsService";
+import { GlassButton } from "@/components/GlassButton";
 
 // Re-exportamos para máxima conveniencia y compatibilidad modular
 export { fetchDriverStats };
@@ -150,26 +151,23 @@ export const DriverModal: React.FC<DriverModalProps> = ({
       aria-modal="true"
       aria-labelledby="driver-modal-title"
     >
-      {/* Fondo con desenfoque de cristal (glassmorphism) */}
+      {/* Fondo con desenfoque de cristal */}
       <div
-        className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
+        className="fixed inset-0 bg-[#0B0D12]/85 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Contenedor principal del Modal */}
       <div
-        className="relative w-full max-w-2xl bg-[#15151E]/95 border border-[#2D2D38] rounded-3xl shadow-2xl overflow-hidden backdrop-blur-xl z-10 flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
-        style={{
-          boxShadow: `0 0 50px ${teamColor}33, 0 25px 60px rgba(0,0,0,0.85)`,
-        }}
+        className="relative w-full max-w-2xl bg-[#141820] border border-[#232A38] rounded-2xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
       >
         {/* Botón de cierre superior derecho */}
         <button
           onClick={onClose}
           type="button"
           aria-label="Cerrar modal"
-          className="absolute top-4 right-4 z-30 w-9 h-9 rounded-full bg-[#1F1F27]/80 hover:bg-white/10 border border-white/10 text-zinc-400 hover:text-white flex items-center justify-center transition-colors shadow-lg"
+          className="absolute top-4 right-4 z-30 w-9 h-9 rounded-full bg-[#0B0D12]/90 hover:bg-white/10 border border-[#232A38] text-[#8E96A4] hover:text-white flex items-center justify-center transition-colors"
         >
           <X className="w-5 h-5" />
         </button>
@@ -314,48 +312,48 @@ export const DriverModal: React.FC<DriverModalProps> = ({
               (driver as any)?.campeonatos;
 
             return (
-              <div className="p-5 sm:p-6 border-b border-[#2D2D38]/80 bg-[#15151E]/60">
+              <div className="p-5 sm:p-6 border-b border-[#232A38] bg-[#141820]">
                 <div className="flex items-center gap-2 mb-3.5">
-                  <User className="w-4 h-4 text-[#E10600]" />
-                  <h3 className="text-xs font-black uppercase tracking-wider text-zinc-400">
+                  <User className="w-4 h-4 text-[#38BDF8]" />
+                  <h3 className="text-xs font-black uppercase tracking-wider text-[#38BDF8]">
                     Perfil Biográfico
                   </h3>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                   {/* Edad */}
-                  <div className="bg-[#1F1F27]/80 border border-[#2D2D38] rounded-2xl p-3 flex flex-col items-center justify-center text-center shadow-sm">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93] mb-1">
+                  <div className="bg-[#0B0D12] border border-[#232A38] rounded-xl p-3 flex flex-col items-center justify-center text-center">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E96A4] mb-1">
                       Edad
                     </span>
-                    <span className="text-base sm:text-lg font-black text-white font-mono">
+                    <span className="text-base sm:text-lg font-black text-white font-mono tabular-nums">
                       {resolvedEdad ? `${resolvedEdad} años` : "—"}
                     </span>
                   </div>
 
                   {/* Año Debut */}
-                  <div className="bg-[#1F1F27]/80 border border-[#2D2D38] rounded-2xl p-3 flex flex-col items-center justify-center text-center shadow-sm">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93] mb-1">
+                  <div className="bg-[#0B0D12] border border-[#232A38] rounded-xl p-3 flex flex-col items-center justify-center text-center">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E96A4] mb-1">
                       Debut F1
                     </span>
-                    <span className="text-base sm:text-lg font-black text-white font-mono">
+                    <span className="text-base sm:text-lg font-black text-white font-mono tabular-nums">
                       {resolvedDebut ? resolvedDebut : "—"}
                     </span>
                   </div>
 
                   {/* Carreras Históricas */}
-                  <div className="bg-[#1F1F27]/80 border border-[#2D2D38] rounded-2xl p-3 flex flex-col items-center justify-center text-center shadow-sm">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93] mb-1">
+                  <div className="bg-[#0B0D12] border border-[#232A38] rounded-xl p-3 flex flex-col items-center justify-center text-center">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E96A4] mb-1">
                       Carreras
                     </span>
-                    <span className="text-base sm:text-lg font-black text-white font-mono">
+                    <span className="text-base sm:text-lg font-black text-white font-mono tabular-nums">
                       {resolvedCarreras !== undefined ? resolvedCarreras : "—"}
                     </span>
                   </div>
 
                   {/* Campeonatos Mundiales */}
-                  <div className="bg-[#1F1F27]/80 border border-[#2D2D38] rounded-2xl p-3 flex flex-col items-center justify-center text-center shadow-sm">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93] mb-1">
+                  <div className="bg-[#0B0D12] border border-[#232A38] rounded-xl p-3 flex flex-col items-center justify-center text-center">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E96A4] mb-1">
                       Mundiales
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -363,7 +361,7 @@ export const DriverModal: React.FC<DriverModalProps> = ({
                         <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
                       )}
                       <span
-                        className={`text-base sm:text-lg font-black font-mono ${
+                        className={`text-base sm:text-lg font-black font-mono tabular-nums ${
                           (resolvedMundiales || 0) > 0 ? "text-amber-400" : "text-white"
                         }`}
                       >
@@ -373,21 +371,21 @@ export const DriverModal: React.FC<DriverModalProps> = ({
                   </div>
 
                   {/* Victorias Históricas */}
-                  <div className="bg-[#1F1F27]/80 border border-[#2D2D38] rounded-2xl p-3 flex flex-col items-center justify-center text-center shadow-sm">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93] mb-1">
+                  <div className="bg-[#0B0D12] border border-[#232A38] rounded-xl p-3 flex flex-col items-center justify-center text-center">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E96A4] mb-1">
                       Victorias
                     </span>
-                    <span className="text-base sm:text-lg font-black text-white font-mono">
+                    <span className="text-base sm:text-lg font-black text-white font-mono tabular-nums">
                       {resolvedVictorias !== undefined ? resolvedVictorias : "—"}
                     </span>
                   </div>
 
                   {/* Podios Históricos */}
-                  <div className="bg-[#1F1F27]/80 border border-[#2D2D38] rounded-2xl p-3 flex flex-col items-center justify-center text-center shadow-sm">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93] mb-1">
+                  <div className="bg-[#0B0D12] border border-[#232A38] rounded-xl p-3 flex flex-col items-center justify-center text-center">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E96A4] mb-1">
                       Podios
                     </span>
-                    <span className="text-base sm:text-lg font-black text-white font-mono">
+                    <span className="text-base sm:text-lg font-black text-white font-mono tabular-nums">
                       {resolvedPodios !== undefined ? resolvedPodios : "—"}
                     </span>
                   </div>
@@ -399,16 +397,16 @@ export const DriverModal: React.FC<DriverModalProps> = ({
           {/* ========================================== */}
           {/* 3. SECCIÓN RENDIMIENTO TEMPORADA (DINÁMICOS) */}
           {/* ========================================== */}
-          <div className="p-5 sm:p-6 bg-[#15151E]">
+          <div className="p-5 sm:p-6 bg-[#0B0D12]">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-[#E10600]" />
-                <h3 className="text-xs font-black uppercase tracking-wider text-zinc-400">
+                <Activity className="w-4 h-4 text-[#38BDF8]" />
+                <h3 className="text-xs font-black uppercase tracking-wider text-[#38BDF8]">
                   Rendimiento Temporada Actual
                 </h3>
               </div>
-              <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                API + Firebase Sync
+              <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-[#38BDF8]/10 text-[#38BDF8] border border-[#38BDF8]/30">
+                Telemetría Live
               </span>
             </div>
 
@@ -433,55 +431,55 @@ export const DriverModal: React.FC<DriverModalProps> = ({
                 {/* Cuadrícula de Rendimiento */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {/* A. CAMPEONATO */}
-                  <div className="bg-[#1F1F27]/80 border border-[#2D2D38] rounded-2xl p-4 flex flex-col justify-between">
+                  <div className="bg-[#141820] border border-[#232A38] rounded-2xl p-4 flex flex-col justify-between">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
+                      <span className="text-xs font-bold text-[#8E96A4] uppercase tracking-wider">
                         Campeonato Pilotos
                       </span>
-                      <Medal className="w-4 h-4 text-amber-400" />
+                      <Medal className="w-4 h-4 text-[#38BDF8]" />
                     </div>
                     <div className="flex items-baseline justify-between mt-1">
                       <div>
-                        <span className="text-2xl sm:text-3xl font-black text-white font-mono">
+                        <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
                           {stats.posicion_campeonato && stats.posicion_campeonato > 0
                             ? `P${stats.posicion_campeonato}`
                             : "—"}
                         </span>
-                        <span className="text-xs text-zinc-500 ml-1.5">Posición</span>
+                        <span className="text-xs text-[#8E96A4] ml-1.5">Posición</span>
                       </div>
                       <div className="text-right">
-                        <span className="text-xl sm:text-2xl font-black text-amber-400 font-mono">
+                        <span className="text-xl sm:text-2xl font-black text-[#38BDF8] font-mono tabular-nums">
                           {stats.puntos_campeonato !== undefined && stats.puntos_campeonato !== null
                             ? stats.puntos_campeonato
                             : "—"}
                         </span>
-                        <span className="text-xs text-zinc-400 ml-1 font-semibold">PTS</span>
+                        <span className="text-xs text-[#8E96A4] ml-1 font-semibold">PTS</span>
                       </div>
                     </div>
                   </div>
 
                   {/* B. CARRERA: VICTORIAS Y DNFS */}
-                  <div className="bg-[#1F1F27]/80 border border-[#2D2D38] rounded-2xl p-4 flex flex-col justify-between">
+                  <div className="bg-[#141820] border border-[#232A38] rounded-2xl p-4 flex flex-col justify-between">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
+                      <span className="text-xs font-bold text-[#8E96A4] uppercase tracking-wider">
                         Carrera (Año)
                       </span>
-                      <Zap className="w-4 h-4 text-[#E10600]" />
+                      <Zap className="w-4 h-4 text-[#38BDF8]" />
                     </div>
                     <div className="grid grid-cols-2 gap-2 mt-1">
-                      <div className="bg-[#15151E] p-2.5 rounded-xl border border-white/5">
-                        <span className="text-[10px] font-bold text-zinc-500 uppercase block">
+                      <div className="bg-[#0B0D12] p-2.5 rounded-xl border border-[#232A38]">
+                        <span className="text-[10px] font-bold text-[#8E96A4] uppercase block">
                           Victorias
                         </span>
-                        <span className="text-xl font-black text-white font-mono">
+                        <span className="text-xl font-black text-white font-mono tabular-nums">
                           {stats.victorias_anio !== undefined ? stats.victorias_anio : "—"}
                         </span>
                       </div>
-                      <div className="bg-[#15151E] p-2.5 rounded-xl border border-white/5">
-                        <span className="text-[10px] font-bold text-zinc-500 uppercase block">
+                      <div className="bg-[#0B0D12] p-2.5 rounded-xl border border-[#232A38]">
+                        <span className="text-[10px] font-bold text-[#8E96A4] uppercase block">
                           Abandonos
                         </span>
-                        <span className="text-xl font-black text-rose-400 font-mono">
+                        <span className="text-xl font-black text-rose-400 font-mono tabular-nums">
                           {stats.dnfs_anio !== undefined ? `${stats.dnfs_anio} DNF` : "—"}
                         </span>
                       </div>
@@ -489,7 +487,7 @@ export const DriverModal: React.FC<DriverModalProps> = ({
                   </div>
 
                   {/* C. CLASIFICACIÓN: DUELO H2H Y POLES (EXCLUSIVO FIREBASE) */}
-                  <div className="bg-[#1F1F27]/80 border border-[#2D2D38] rounded-2xl p-4 sm:col-span-2 space-y-3">
+                  <div className="bg-[#141820] border border-[#232A38] rounded-2xl p-4 sm:col-span-2 space-y-3">
                     <div className="flex items-center justify-between">
                       <div>
                         <span className="text-xs font-bold text-zinc-300 uppercase tracking-wider block">
@@ -617,8 +615,8 @@ export const DriverModal: React.FC<DriverModalProps> = ({
                   </div>
 
                   {/* D. RACHA: ÚLTIMAS 3 CARRERAS */}
-                  <div className="bg-[#1F1F27]/80 border border-[#2D2D38] rounded-2xl p-4 sm:col-span-2">
-                    <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider block mb-2.5">
+                  <div className="bg-[#141820] border border-[#232A38] rounded-2xl p-4 sm:col-span-2">
+                    <span className="text-xs font-bold text-[#8E96A4] uppercase tracking-wider block mb-2.5">
                       Racha de Resultados (Últimas 3 Carreras)
                     </span>
                     {stats.ultimas_carreras && stats.ultimas_carreras.length > 0 ? (
@@ -679,25 +677,22 @@ export const DriverModal: React.FC<DriverModalProps> = ({
 
         {/* Barra inferior de acciones si el modal se invoca desde modo selección */}
         {isSelectable && onSelectDriver && (
-          <div className="p-4 border-t border-[#2D2D38] bg-[#1F1F27] flex items-center justify-between gap-3 shrink-0">
-            <span className="text-xs text-zinc-400">
+          <div className="p-4 border-t border-[#232A38] bg-[#141820] flex items-center justify-between gap-3 shrink-0">
+            <span className="text-xs text-[#8E96A4]">
               ¿Deseas seleccionar a este piloto para tu pronóstico?
             </span>
-            <button
+            <GlassButton
               type="button"
               onClick={() => {
                 onSelectDriver(driver);
                 onClose();
               }}
-              className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-lg ${
-                isSelected
-                  ? "bg-zinc-800 text-zinc-300 border border-white/10 hover:bg-zinc-700"
-                  : "bg-[#E10600] text-white hover:bg-red-600 shadow-[0_0_15px_rgba(225,6,0,0.4)]"
-              }`}
+              variant={isSelected ? "subtle" : "emerald"}
+              size="sm"
             >
               <CheckCircle2 className="w-4 h-4" />
-              {isSelected ? "Deseleccionar" : "Seleccionar Piloto"}
-            </button>
+              <span>{isSelected ? "Deseleccionar" : "Seleccionar Piloto"}</span>
+            </GlassButton>
           </div>
         )}
       </div>

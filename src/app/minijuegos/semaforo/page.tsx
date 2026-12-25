@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Navbar } from "@/components/Navbar";
+import { GlassButton } from "@/components/GlassButton";
 import { useAuth } from "@/context/AuthContext";
 import {
   getSemaforoLeaderboard,
@@ -200,19 +201,16 @@ export default function SemaforoGamePage() {
 
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-[#15151E] racing-grid text-[#D0D0D2] flex flex-col select-none">
+      <div className="min-h-screen bg-[#0B0D12] text-[#D0D0D2] flex flex-col select-none">
         <Navbar />
 
-        <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+        <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 md:pb-10 space-y-6">
           {/* Barra superior de retorno y récord */}
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <Link
-              href="/minijuegos"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1F1F27]/80 backdrop-blur-md border border-white/10 text-xs font-bold text-[#D0D0D2] hover:text-white hover:border-white/20 transition-all"
-            >
+            <GlassButton href="/minijuegos" variant="subtle" size="sm">
               <ArrowLeft className="w-4 h-4 text-[#E10600]" />
-              <span>Volver al Hub de Minijuegos</span>
-            </Link>
+              <span>Volver al Hub</span>
+            </GlassButton>
 
             <div className="flex items-center gap-3">
               <a
@@ -232,8 +230,8 @@ export default function SemaforoGamePage() {
             </div>
           </div>
 
-          {/* Contenedor Principal Dark / Glassmorphism */}
-          <div className="rounded-3xl bg-[#1F1F27]/80 backdrop-blur-xl border border-white/10 p-6 sm:p-10 shadow-2xl space-y-8 text-center">
+          {/* Contenedor Principal Dark Telemetry */}
+          <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-6 sm:p-9 shadow-xl space-y-8 text-center">
             {/* Título e instrucciones */}
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E10600]/15 border border-[#E10600]/30 text-[#E10600] text-[11px] font-black uppercase tracking-wider">

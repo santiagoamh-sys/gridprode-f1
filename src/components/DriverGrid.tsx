@@ -145,23 +145,23 @@ export const DriverGrid: React.FC<DriverGridProps> = ({
               key={p.id}
               onClick={() => handleCardClick(p)}
               style={{
-                borderColor: isExcluded ? "#2D2D38" : teamColor,
+                borderColor: isExcluded ? "#232A38" : teamColor,
               }}
               className={`
-                relative aspect-square rounded-2xl overflow-hidden bg-[#1F1F27] border-[3px] 
+                relative aspect-square rounded-2xl overflow-hidden bg-[#141820] border-2 
                 flex flex-col justify-end transition-all duration-200 select-none group
                 ${
                   isExcluded
                     ? "opacity-30 grayscale cursor-not-allowed pointer-events-none"
                     : canClick
-                    ? "cursor-pointer hover:scale-[1.03] hover:shadow-[0_8px_25px_rgba(0,0,0,0.6)]"
+                    ? "cursor-pointer hover:scale-[1.03] hover:shadow-[0_8px_25px_rgba(56,189,248,0.18)]"
                     : selectable && isMaxReached && !isSelected
                     ? "opacity-55 cursor-pointer hover:opacity-80"
                     : ""
                 }
                 ${
                   isSelected
-                    ? "ring-4 ring-[#E10600] shadow-[0_0_25px_rgba(225,6,0,0.5)] scale-[1.02]"
+                    ? "ring-2 ring-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.35)] scale-[1.02]"
                     : "shadow-md"
                 }
               `}
@@ -190,17 +190,17 @@ export const DriverGrid: React.FC<DriverGridProps> = ({
               )}
 
               {/* Degradado inferior para legibilidad geométrica */}
-              <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#15151E] via-[#15151E]/80 to-transparent pointer-events-none" />
+              <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#0B0D12] via-[#0B0D12]/85 to-transparent pointer-events-none" />
 
               {/* Badges superiores y controles */}
               <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between z-10">
                 {/* Código del piloto */}
                 <div className="flex items-center gap-1">
-                  <span className="font-mono text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-[#15151E]/90 text-white border border-white/10 backdrop-blur-sm shadow-sm pointer-events-none">
+                  <span className="font-mono text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-[#0B0D12]/90 text-white border border-[#232A38] backdrop-blur-sm shadow-sm pointer-events-none">
                     {p.id}
                   </span>
                   {p.numero && (
-                    <span className="font-mono text-[9px] font-bold text-zinc-400 px-1 py-0.5 rounded bg-black/40 border border-white/5 pointer-events-none hidden sm:inline-block">
+                    <span className="font-mono text-[9px] font-bold text-[#8E96A4] px-1 py-0.5 rounded bg-[#0B0D12]/70 border border-[#232A38] pointer-events-none hidden sm:inline-block tabular-nums">
                       #{p.numero}
                     </span>
                   )}
@@ -217,7 +217,7 @@ export const DriverGrid: React.FC<DriverGridProps> = ({
                         setModalDriver(p);
                       }}
                       title={`Ver ficha técnica y estadísticas de ${p.nombre}`}
-                      className="w-5 h-5 rounded-full bg-[#15151E]/90 hover:bg-[#E10600] border border-white/20 text-zinc-300 hover:text-white flex items-center justify-center transition-all shadow-sm group-hover:border-white/40"
+                      className="w-5 h-5 rounded-full bg-[#0B0D12]/90 hover:bg-[#38BDF8] border border-[#38BDF8]/40 text-[#38BDF8] hover:text-[#0B0D12] flex items-center justify-center transition-all shadow-sm"
                     >
                       <Info className="w-3 h-3" />
                     </button>
