@@ -9,22 +9,14 @@ import { getCircuitImageUrl } from "@/data/f1InitialData";
 import { Navbar } from "@/components/Navbar";
 import { useAuth } from "@/context/AuthContext";
 import { useF1Data } from "@/context/F1DataContext";
+import { getPrediccionesPorUsuario } from "@/lib/firebase/f1Service";
 import {
-  getAnnualPrediction2027,
-  getPrediccionesPorUsuario,
-  getSeason2027Config,
-  saveAnnualPrediction2027,
-} from "@/lib/firebase/f1Service";
-import {
-  AnnualPrediction2027,
   DesglosePuntos,
   MAX_TURBOS_PER_SEASON,
   Prediccion,
-  Season2027Config,
   TURBO_FIELD_LABELS,
 } from "@/types/f1";
 import {
-  calcularPuntajeAnual2027,
   countUsedTurbos2027,
   normalizeDnfCount,
   normalizeDriverList,
@@ -38,11 +30,8 @@ import {
   Calendar,
   Shield,
   Flame,
-  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
-  Lock,
-  Save,
   Car,
   Timer,
 } from "lucide-react";
@@ -62,34 +51,17 @@ export default function MisPronosticosPage() {
 
 function MisPronosticosContent() {
   const { user } = useAuth();
-  const { allGrandPrixList, pilotos, escuderias, getPiloto, getEscuderia } =
-    useF1Data();
+  const { allGrandPrixList, getPiloto, getEscuderia } = useF1Data();
   const [predicciones, setPredicciones] = useState<Prediccion[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // Predicción Anual 2027
-  const [seasonCfg, setSeasonCfg] = useState<Season2027Config>({});
-  const [annualPred, setAnnualPred] = useState<AnnualPrediction2027 | null>(null);
-  const [annualDriver, setAnnualDriver] = useState<string>("");
-  const [annualTeam, setAnnualTeam] = useState<string>("");
-  const [savingAnnual, setSavingAnnual] = useState(false);
-  const [annualSavedMsg, setAnnualSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
     const load = async () => {
       try {
         setLoading(true);
-        const [list, annual, cfg] = await Promise.all([
-          getPrediccionesPorUsuario(user.uid),
-          getAnnualPrediction2027(user.uid),
-          getSeason2027Config(),
-        ]);
+        const list = await getPrediccionesPorUsuario(user.uid);
         setPredicciones(list.filter((p) => p.grand_prix_id?.endsWith("-2027")));
-        setAnnualPred(annual);
-        setSeasonCfg(cfg);
-        setAnnualDriver(annual?.pilotoCampeon || "");
-        setAnnualTeam(annual?.escuderiaCampeona || "");
       } catch (err) {
         console.error("Error al cargar mis pronósticos:", err);
       } finally {
@@ -104,54 +76,6 @@ function MisPronosticosContent() {
     [predicciones]
   );
   const turbosRemaining = Math.max(0, MAX_TURBOS_PER_SEASON - turbosUsed);
-
-  // Bloqueo de Predicciones Anuales: cerrado si Ronda 1 ya cerró (qualyStartTime - 60m) o toggle manual en Admin
-  const round1Gp = useMemo(
-    () =>
-      allGrandPrixList.find((g) => g.ronda === 1) || allGrandPrixList[0] || null,
-    [allGrandPrixList]
-  );
-
-  const isAnnualLocked = useMemo(() => {
-    if (typeof seasonCfg.annualPredictionsLocked === "boolean") {
-      return seasonCfg.annualPredictionsLocked;
-    }
-    if (!round1Gp) return false;
-    if (round1Gp.estado === "finalizado") return true;
-    const r1Ms = new Date(round1Gp.qualyStartTime).getTime();
-    if (isNaN(r1Ms)) return false;
-    return Date.now() >= r1Ms - 60 * 60 * 1000;
-  }, [seasonCfg.annualPredictionsLocked, round1Gp]);
-
-  const annualScore = useMemo(
-    () => calcularPuntajeAnual2027(annualPred, seasonCfg),
-    [annualPred, seasonCfg]
-  );
-
-  const handleSaveAnnual = async () => {
-    if (!user || isAnnualLocked) return;
-    try {
-      setSavingAnnual(true);
-      setAnnualSavedMsg(null);
-      const saved = await saveAnnualPrediction2027(
-        user.uid,
-        annualDriver || null,
-        annualTeam || null
-      );
-      setAnnualPred(saved);
-      setAnnualSavedMsg("¡Predicción Anual 2027 guardada!");
-      setTimeout(() => setAnnualSavedMsg(null), 3500);
-    } catch (err) {
-      console.error("Error al guardar predicción anual:", err);
-    } finally {
-      setSavingAnnual(false);
-    }
-  };
-
-  const sortedPilotos = useMemo(
-    () => [...pilotos].sort((a, b) => a.nombre.localeCompare(b.nombre)),
-    [pilotos]
-  );
 
   return (
     <div className="space-y-6">
@@ -175,7 +99,7 @@ function MisPronosticosContent() {
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Tickets guardados, Turbos 2027 y predicciones de Campeones del Año.
+              Tickets guardados y desglose de puntos obtenidos en cada Gran Premio 2027.
             </p>
           </div>
         </div>
@@ -184,107 +108,6 @@ function MisPronosticosContent() {
           <ArrowLeft className="w-3.5 h-3.5 text-slate-300" />
           <span>Ir al Inicio</span>
         </GlassButton>
-      </div>
-
-      {/* ==================== PREDICCIÓN DE TEMPORADA 2027 (+50 PTS) ==================== */}
-      <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-5 sm:p-6 shadow-xl space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#232A38] pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/35 flex items-center justify-center text-amber-300 shrink-0">
-              <Trophy className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-black text-white">
-                Predicción de Temporada 2027 (25 pts c/u = 50 pts)
-              </h2>
-              <p className="text-xs text-slate-400">
-                Elegí antes del cierre de la Ronda 1 quién ganará el Mundial de Pilotos y el de Constructores.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {isAnnualLocked ? (
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase px-3 py-1 rounded-full bg-[#0B0D12] border border-[#232A38] text-slate-400">
-                <Lock className="w-3.5 h-3.5 text-[#E10600]" />
-                Cerrado
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
-                Abierto hasta R1
-              </span>
-            )}
-            {(seasonCfg.pilotoCampeonOficial || seasonCfg.escuderiaCampeonaOficial) && (
-              <span className="font-mono text-xs font-black px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 tabular-nums">
-                +{annualScore.total} pts
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="block text-[11px] font-black uppercase tracking-wider text-[#38BDF8]">
-              Piloto Campeón 2027 (25 pts)
-            </label>
-            <select
-              disabled={isAnnualLocked}
-              value={annualDriver}
-              onChange={(e) => setAnnualDriver(e.target.value)}
-              className="w-full bg-[#0B0D12] border border-[#232A38] rounded-xl px-3.5 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-[#38BDF8] disabled:opacity-60"
-            >
-              <option value="">-- Seleccionar Piloto Campeón --</option>
-              {sortedPilotos.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nombre} ({p.id})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-[11px] font-black uppercase tracking-wider text-[#38BDF8]">
-              Escudería Campeona de Constructores 2027 (25 pts)
-            </label>
-            <select
-              disabled={isAnnualLocked}
-              value={annualTeam}
-              onChange={(e) => setAnnualTeam(e.target.value)}
-              className="w-full bg-[#0B0D12] border border-[#232A38] rounded-xl px-3.5 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-[#38BDF8] disabled:opacity-60"
-            >
-              <option value="">-- Seleccionar Escudería Campeona --</option>
-              {escuderias.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {!isAnnualLocked && (
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <span className="text-xs font-bold text-emerald-400">
-              {annualSavedMsg || ""}
-            </span>
-            <GlassButton
-              type="button"
-              variant="emerald"
-              size="sm"
-              disabled={savingAnnual || (!annualDriver && !annualTeam)}
-              onClick={handleSaveAnnual}
-            >
-              {savingAnnual ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Save className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {savingAnnual ? "Guardando..." : "Guardar Predicción Anual"}
-              </span>
-            </GlassButton>
-          </div>
-        )}
       </div>
 
       {/* ==================== LISTADO DE TICKETS POR GP ==================== */}

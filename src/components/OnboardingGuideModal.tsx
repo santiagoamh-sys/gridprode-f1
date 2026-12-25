@@ -61,7 +61,7 @@ const STEPS = [
     bullets: [
       "3 Turbos al año: usá máx. 1 por finde para duplicar una sola predicción de Carrera (ej. P1 con Turbo = 10 pts).",
       "Predicciones Anuales (+50 pts): elegí antes del cierre de la Ronda 1 al Campeón de Pilotos (25 pts) y de Constructores (25 pts).",
-      "Podés revisar tus Turbos restantes (X/3) y tus Campeones desde Mis Pronósticos.",
+      "Cargá tus Campeones Anuales desde el Inicio (se muestran en tu Driver Card) y revisá tus Turbos (X/3) en Mis Pronósticos.",
     ],
   },
   {

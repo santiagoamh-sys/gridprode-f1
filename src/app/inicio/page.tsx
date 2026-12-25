@@ -14,13 +14,23 @@ import { useF1Data } from "@/context/F1DataContext";
 import { usePredictionWizard } from "@/context/PredictionWizardContext";
 import { getCircuitImageUrl } from "@/data/f1InitialData";
 import { getActiveMinigameGp } from "@/utils/minigameSchedule";
-import { GrandPrix, Prediccion } from "@/types/f1";
+import {
+  AnnualPrediction2027,
+  GrandPrix,
+  Prediccion,
+  Season2027Config,
+} from "@/types/f1";
 import { db } from "@/lib/firebase/config";
 import { collection, doc, getDoc, getDocs } from "firebase/firestore";
 import {
+  getAllAnnualPredictions2027,
+  getAnnualPrediction2027,
   getPrediccionesPorUsuario,
   getAllPredicciones,
+  getSeason2027Config,
+  saveAnnualPrediction2027,
 } from "@/lib/firebase/f1Service";
+import { calcularPuntajeAnual2027 } from "@/lib/scoringEngine";
 import {
   Clock,
   Flag,
@@ -34,6 +44,8 @@ import {
   Timer,
   BarChart3,
   ChevronRight,
+  Save,
+  Loader2,
 } from "lucide-react";
 
 interface TimeRemaining {
@@ -76,7 +88,14 @@ export default function InicioPage() {
 
 function InicioContent() {
   const { user, profile } = useAuth();
-  const { pilotos, getPiloto, grandPrixList, allGrandPrixList } = useF1Data();
+  const {
+    pilotos,
+    escuderias,
+    getPiloto,
+    getEscuderia,
+    grandPrixList,
+    allGrandPrixList,
+  } = useF1Data();
   const { openWizard } = usePredictionWizard();
 
   // Modales
@@ -88,6 +107,14 @@ function InicioContent() {
   const [userRank, setUserRank] = useState<number | null>(null);
   const [puntosGps, setPuntosGps] = useState<number>(0);
   const [vueltaAttempts, setVueltaAttempts] = useState<number>(0);
+
+  // Predicción de Temporada 2027 (Piloto Campeón + Constructores, 25 pts c/u)
+  const [seasonCfg, setSeasonCfg] = useState<Season2027Config>({});
+  const [annualPred, setAnnualPred] = useState<AnnualPrediction2027 | null>(null);
+  const [annualDriver, setAnnualDriver] = useState<string>("");
+  const [annualTeam, setAnnualTeam] = useState<string>("");
+  const [savingAnnual, setSavingAnnual] = useState<boolean>(false);
+  const [annualSavedMsg, setAnnualSavedMsg] = useState<string | null>(null);
 
   const favPiloto = getPiloto(profile?.piloto_favorito_id);
 
@@ -139,7 +166,15 @@ function InicioContent() {
 
     async function loadStatsAndRanking() {
       try {
-        const [preds, allPreds, usersSnap, attemptsSnap] = await Promise.all([
+        const [
+          preds,
+          allPreds,
+          usersSnap,
+          attemptsSnap,
+          myAnnual,
+          allAnnuals,
+          cfg,
+        ] = await Promise.all([
           getPrediccionesPorUsuario(user!.uid),
           getAllPredicciones(),
           db ? getDocs(collection(db, "users")) : Promise.resolve(null),
@@ -148,11 +183,18 @@ function InicioContent() {
                 doc(db, "users", user!.uid, "intentosVuelta", activeGp.id)
               ).catch(() => null)
             : Promise.resolve(null),
+          getAnnualPrediction2027(user!.uid),
+          getAllAnnualPredictions2027(),
+          getSeason2027Config(),
         ]);
 
         if (!isMounted) return;
 
         setUserPreds(preds);
+        setAnnualPred(myAnnual);
+        setSeasonCfg(cfg);
+        setAnnualDriver(myAnnual?.pilotoCampeon || "");
+        setAnnualTeam(myAnnual?.escuderiaCampeona || "");
 
         if (attemptsSnap && attemptsSnap.exists()) {
           const data = attemptsSnap.data();
@@ -163,20 +205,28 @@ function InicioContent() {
           setVueltaAttempts(0);
         }
 
-        // Suma de puntos evaluados de GPs del usuario actual
+        const annualByUser = new Map<string, AnnualPrediction2027>();
+        allAnnuals.forEach((a) => annualByUser.set(a.userId, a));
+
+        // Suma de puntos evaluados de GPs + Anuales 2027 del usuario actual
         const sumGps = preds.reduce((acc, p) => {
           return (
             acc +
             (typeof p.puntos_totales === "number" ? p.puntos_totales : 0)
           );
         }, 0);
-        setPuntosGps(sumGps);
+        const myAnnualPts = calcularPuntajeAnual2027(myAnnual, cfg).total;
+        setPuntosGps(sumGps + myAnnualPts);
 
-        // Calcular ranking posicional 2027 (solo suma de GPs, sin base heredada)
+        // Calcular ranking posicional 2027 (GPs + Anuales 2027)
         if (usersSnap && !usersSnap.empty) {
           const userPointsMap = new Map<string, number>();
           usersSnap.docs.forEach((d) => {
-            userPointsMap.set(d.id, 0);
+            const annualPts = calcularPuntajeAnual2027(
+              annualByUser.get(d.id),
+              cfg
+            ).total;
+            userPointsMap.set(d.id, annualPts);
           });
 
           allPreds.forEach((p) => {
@@ -206,8 +256,62 @@ function InicioContent() {
     };
   }, [user?.uid, activeGp?.id]);
 
-  // Puntos totales de la temporada 2027 = suma exclusiva de predicciones de GPs
+  // Puntos totales de la temporada 2027 (GPs + Anuales)
   const totalUserPoints = puntosGps;
+
+  // Bloqueo automático de Predicciones Anuales sincronizado con el inicio de Qualy / Sprint Qualy de Ronda 1
+  const round1Gp = useMemo(
+    () => calendarGps.find((g) => g.ronda === 1) || calendarGps[0] || null,
+    [calendarGps]
+  );
+
+  const isAnnualLocked = useMemo(() => {
+    if (seasonCfg.annualPredictionsLocked === true) return true;
+    if (seasonCfg.annualPredictionsLocked === false) return false;
+    if (!round1Gp) return false;
+    if (round1Gp.estado === "finalizado" || round1Gp.estado === "cancelado") {
+      return true;
+    }
+    const r1StartMs = new Date(round1Gp.qualyStartTime).getTime();
+    if (isNaN(r1StartMs)) return false;
+    return Date.now() >= r1StartMs;
+  }, [seasonCfg.annualPredictionsLocked, round1Gp]);
+
+  const annualScore = useMemo(
+    () => calcularPuntajeAnual2027(annualPred, seasonCfg),
+    [annualPred, seasonCfg]
+  );
+
+  const chosenChampionDriver = getPiloto(annualPred?.pilotoCampeon);
+  const chosenChampionTeam = getEscuderia(annualPred?.escuderiaCampeona);
+  const isAnnualComplete = Boolean(
+    annualPred?.pilotoCampeon && annualPred?.escuderiaCampeona
+  );
+
+  const sortedPilotos = useMemo(
+    () => [...pilotos].sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    [pilotos]
+  );
+
+  const handleSaveAnnual = async () => {
+    if (!user?.uid || isAnnualLocked) return;
+    try {
+      setSavingAnnual(true);
+      setAnnualSavedMsg(null);
+      const saved = await saveAnnualPrediction2027(
+        user.uid,
+        annualDriver || null,
+        annualTeam || null
+      );
+      setAnnualPred(saved);
+      setAnnualSavedMsg("¡Elecciones guardadas!");
+      setTimeout(() => setAnnualSavedMsg(null), 3000);
+    } catch (err) {
+      console.error("Error al guardar predicción anual 2027:", err);
+    } finally {
+      setSavingAnnual(false);
+    }
+  };
 
   // Estado del Gran Premio activo para bloqueo
   const activeGpQualyDate = activeGp ? new Date(activeGp.qualyStartTime) : null;
@@ -501,52 +605,70 @@ function InicioContent() {
       {/* VISTA MÓVIL (< lg): COMPACT STRIP + HERO + 2x2 + ÚLTIMO GP          */}
       {/* =================================================================== */}
       <div className="lg:hidden space-y-4">
-        {/* Compact Strip Superior: Auto + Escudería + @usuario + P1 • X pts */}
+        {/* Compact Strip Superior: Auto + Escudería + @usuario + P1 • X pts + Campeones 2027 */}
         <section
           aria-label="Resumen de Piloto"
-          className="rounded-2xl bg-[#141820] border border-[#232A38] px-3.5 py-3 flex items-center justify-between gap-3"
+          className="rounded-2xl bg-[#141820] border border-[#232A38] px-3.5 py-3 space-y-2.5"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-16 h-10 rounded-xl bg-[#0B0D12] border border-[#232A38] p-1 flex items-center justify-center shrink-0 overflow-hidden">
-              <CustomF1Car
-                modelo={profile?.modeloAuto}
-                diseno={profile?.disenoAuto}
-                colores={profile?.coloresAuto}
-                className="w-full h-full"
-              />
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-16 h-10 rounded-xl bg-[#0B0D12] border border-[#232A38] p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                <CustomF1Car
+                  modelo={profile?.modeloAuto}
+                  diseno={profile?.disenoAuto}
+                  colores={profile?.coloresAuto}
+                  className="w-full h-full"
+                />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-black text-white truncate leading-tight">
+                  {teamName}
+                </p>
+                <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                  @{displayHandle}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-xs font-black text-white truncate leading-tight">
-                {teamName}
-              </p>
-              <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                @{displayHandle}
-              </p>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="rounded-xl bg-[#0B0D12] border border-[#232A38] px-2.5 py-1.5 text-right">
+                <span className="text-xs font-black font-mono text-emerald-400">
+                  P{userRank ?? "—"}
+                </span>
+                <span className="text-slate-600 mx-1">•</span>
+                <span className="text-xs font-black font-mono text-white">
+                  {totalUserPoints}{" "}
+                  <span className="text-[10px] font-sans font-normal text-slate-400">
+                    pts
+                  </span>
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsCarModalOpen(true)}
+                title="Personalizar Escudería y Auto"
+                className="w-8 h-8 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-[#232A38] flex items-center justify-center text-slate-400 hover:text-white transition-colors"
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="rounded-xl bg-[#0B0D12] border border-[#232A38] px-2.5 py-1.5 text-right">
-              <span className="text-xs font-black font-mono text-emerald-400">
-                P{userRank ?? "—"}
+          {/* Chips compactos de elecciones anuales 2027 */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#232A38]/80 text-[10px]">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#0B0D12] border border-[#232A38] text-slate-300 truncate max-w-full">
+              <span className="text-amber-400 font-bold">🏆 Campeón:</span>
+              <span className="font-bold text-white truncate">
+                {chosenChampionDriver?.nombre || "Sin elegir"}
               </span>
-              <span className="text-slate-600 mx-1">•</span>
-              <span className="text-xs font-black font-mono text-white">
-                {totalUserPoints}{" "}
-                <span className="text-[10px] font-sans font-normal text-slate-400">
-                  pts
-                </span>
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#0B0D12] border border-[#232A38] text-slate-300 truncate max-w-full">
+              <span className="text-[#38BDF8] font-bold">Constructor:</span>
+              <span className="font-bold text-white truncate">
+                {chosenChampionTeam?.nombre || "Sin elegir"}
               </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsCarModalOpen(true)}
-              title="Personalizar Escudería y Auto"
-              className="w-8 h-8 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-[#232A38] flex items-center justify-center text-slate-400 hover:text-white transition-colors"
-            >
-              <Settings className="w-3.5 h-3.5" />
-            </button>
+            </span>
           </div>
         </section>
 
@@ -700,14 +822,34 @@ function InicioContent() {
               </div>
             </div>
 
-            {favPiloto && (
-              <p className="text-[11px] text-slate-400 truncate">
-                Piloto favorito:{" "}
-                <span className="text-slate-200 font-bold">
-                  {favPiloto.nombre}
-                </span>
-              </p>
-            )}
+            <div className="space-y-1.5 pt-2 border-t border-[#232A38]/80">
+              {favPiloto && (
+                <p className="text-[11px] text-slate-400 truncate">
+                  Piloto favorito:{" "}
+                  <span className="text-slate-200 font-bold">
+                    {favPiloto.nombre}
+                  </span>
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                <div className="rounded-lg bg-[#0B0D12] border border-[#232A38] px-2 py-1.5 min-w-0">
+                  <span className="block text-[9px] font-bold text-amber-400 uppercase tracking-wider">
+                    🏆 Campeón
+                  </span>
+                  <span className="block font-bold text-white truncate">
+                    {chosenChampionDriver?.nombre || "Sin elegir"}
+                  </span>
+                </div>
+                <div className="rounded-lg bg-[#0B0D12] border border-[#232A38] px-2 py-1.5 min-w-0">
+                  <span className="block text-[9px] font-bold text-[#38BDF8] uppercase tracking-wider">
+                    Constructor
+                  </span>
+                  <span className="block font-bold text-white truncate">
+                    {chosenChampionTeam?.nombre || "Sin elegir"}
+                  </span>
+                </div>
+              </div>
+            </div>
           </aside>
         </div>
 
@@ -809,6 +951,131 @@ function InicioContent() {
           </section>
         </div>
       </div>
+
+      {/* =================================================================== */}
+      {/* PREDICCIÓN DE TEMPORADA 2027 (CAMPEÓN PILOTOS + CONSTRUCTORES)      */}
+      {/* =================================================================== */}
+      <section
+        aria-label="Predicción de Temporada 2027"
+        className="rounded-2xl bg-[#141820] border border-[#232A38] p-4 sm:p-5 shadow-[0_12px_40px_rgba(0,0,0,0.35)] space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/35 flex items-center justify-center text-amber-300 shrink-0">
+              <Trophy className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white">
+                Predicción de Temporada 2027{" "}
+                <span className="text-amber-300 font-mono">(25 pts c/u)</span>
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                Elegí antes de la Qualy de Ronda 1 al Campeón de Pilotos y de Constructores.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            {isAnnualLocked ? (
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#E10600]/15 text-red-300 border border-[#E10600]/35">
+                <Lock className="w-3 h-3 text-[#E10600]" />
+                BLOQUEADO
+              </span>
+            ) : isAnnualComplete ? (
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <CheckCircle2 className="w-3 h-3" />
+                CARGADO
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                <Clock className="w-3 h-3" />
+                PENDIENTE
+              </span>
+            )}
+            {(seasonCfg.pilotoCampeonOficial ||
+              seasonCfg.escuderiaCampeonaOficial) && (
+              <span className="font-mono text-[11px] font-black px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 tabular-nums">
+                +{annualScore.total} pts
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-5 space-y-1">
+            <label className="block text-[10px] font-black uppercase tracking-wider text-amber-300">
+              🏆 Piloto Campeón 2027 (25 pts)
+            </label>
+            <select
+              disabled={isAnnualLocked}
+              value={annualDriver}
+              onChange={(e) => setAnnualDriver(e.target.value)}
+              className="w-full bg-[#0B0D12] border border-[#232A38] rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-[#38BDF8] disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <option value="">-- Seleccionar Piloto --</option>
+              {sortedPilotos.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombre} ({p.id})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-5 space-y-1">
+            <label className="block text-[10px] font-black uppercase tracking-wider text-[#38BDF8]">
+              Escudería Campeona de Constructores 2027 (25 pts)
+            </label>
+            <select
+              disabled={isAnnualLocked}
+              value={annualTeam}
+              onChange={(e) => setAnnualTeam(e.target.value)}
+              className="w-full bg-[#0B0D12] border border-[#232A38] rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-[#38BDF8] disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <option value="">-- Seleccionar Escudería --</option>
+              {escuderias.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2 flex flex-col items-stretch gap-1">
+            {annualSavedMsg && (
+              <span className="text-[10px] font-bold text-emerald-400 text-center">
+                {annualSavedMsg}
+              </span>
+            )}
+            <GlassButton
+              type="button"
+              variant={isAnnualLocked ? "subtle" : "emerald"}
+              size="sm"
+              fullWidth
+              disabled={
+                isAnnualLocked ||
+                savingAnnual ||
+                (!annualDriver && !annualTeam)
+              }
+              onClick={handleSaveAnnual}
+            >
+              {savingAnnual ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : isAnnualLocked ? (
+                <Lock className="w-3.5 h-3.5" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {isAnnualLocked
+                  ? "Cerrado"
+                  : savingAnnual
+                  ? "Guardando..."
+                  : "Guardar"}
+              </span>
+            </GlassButton>
+          </div>
+        </div>
+      </section>
 
       {/* =================================================================== */}
       {/* CALENDARIO OFICIAL 2027 (CARRUSEL HORIZONTAL COMPACTO)              */}

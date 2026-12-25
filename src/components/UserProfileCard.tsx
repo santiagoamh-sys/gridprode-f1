@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useF1Data } from "@/context/F1DataContext";
+import { getAnnualPrediction2027 } from "@/lib/firebase/f1Service";
+import { AnnualPrediction2027 } from "@/types/f1";
 import { Trophy, User, Heart, Settings2, Check, Loader2, X, Car, Sparkles } from "lucide-react";
 import { CustomF1Car } from "@/components/CustomF1Car";
 import { CarCustomizerModal } from "@/components/CarCustomizerModal";
@@ -21,9 +23,19 @@ export const UserProfileCard: React.FC = () => {
   );
   const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState(false);
+  const [annualPred, setAnnualPred] = useState<AnnualPrediction2027 | null>(null);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    getAnnualPrediction2027(user.uid)
+      .then((data) => setAnnualPred(data))
+      .catch(() => {});
+  }, [user?.uid]);
 
   const favPiloto = getPiloto(profile?.piloto_favorito_id);
   const favEscuderia = getEscuderia(profile?.escuderia_favorita_id);
+  const annualChampionDriver = getPiloto(annualPred?.pilotoCampeon);
+  const annualChampionTeam = getEscuderia(annualPred?.escuderiaCampeona);
 
   const handleOpen = () => {
     setSelectedPiloto(profile?.piloto_favorito_id || "");
@@ -213,6 +225,26 @@ export const UserProfileCard: React.FC = () => {
                 {favEscuderia.id}
               </span>
             )}
+          </div>
+        </div>
+
+        {/* Elecciones Anuales 2027 */}
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div className="rounded-xl bg-[#0B0D12] border border-[#232A38] px-3 py-2 flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+              🏆 Campeón 2027
+            </span>
+            <span className="font-bold text-white truncate">
+              {annualChampionDriver?.nombre || "Sin elegir"}
+            </span>
+          </div>
+          <div className="rounded-xl bg-[#0B0D12] border border-[#232A38] px-3 py-2 flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#38BDF8]">
+              Constructor 2027
+            </span>
+            <span className="font-bold text-white truncate">
+              {annualChampionTeam?.nombre || "Sin elegir"}
+            </span>
           </div>
         </div>
 
