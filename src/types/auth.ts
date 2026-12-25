@@ -55,6 +55,7 @@ export interface UserProfile {
   puntosPrevios?: number;
   puntos_previos?: number;
   puntos_pronosticos_gp?: number;
+  hasSeenOnboarding?: boolean;
   createdAt?: any;
   lastLoginAt?: any;
   [key: string]: any;

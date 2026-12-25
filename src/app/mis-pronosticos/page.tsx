@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { SprintBadgeIcon } from "@/components/SprintBadgeIcon";
 import { Navbar } from "@/components/Navbar";
 import { useAuth } from "@/context/AuthContext";
 import { useF1Data } from "@/context/F1DataContext";
@@ -152,11 +153,7 @@ function MisPronosticosContent() {
                         <h2 className="text-base sm:text-lg font-black text-white">
                           {gp?.nombre || pred.grand_prix_id}
                         </h2>
-                        {gp?.isSprint && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full">
-                            <Zap className="w-3 h-3 fill-amber-300" /> Sprint
-                          </span>
-                        )}
+                        {gp?.isSprint && <SprintBadgeIcon />}
                       </div>
                       <p className="text-xs text-[#8E8E93]">
                         Ticket ID: <code className="font-mono">{pred.id}</code>

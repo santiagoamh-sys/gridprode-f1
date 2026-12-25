@@ -6,6 +6,7 @@ import { usePredictionWizard } from "@/context/PredictionWizardContext";
 import { normalizeDriverList, normalizeDnfCount } from "@/lib/scoringEngine";
 import { getCircuitImageUrl } from "@/data/f1InitialData";
 import { CircuitTrackSilhouette } from "@/components/CircuitTrackSilhouette";
+import { SprintBadgeIcon } from "@/components/SprintBadgeIcon";
 import {
   Clock,
   Zap,
@@ -71,12 +72,8 @@ export const GrandPrixCard: React.FC<GrandPrixCardProps> = ({ gp }) => {
           </div>
 
           {/* Badges de Estado y Sprint */}
-          <div className="flex flex-col items-end gap-1 shrink-0">
-            {gp.isSprint && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full shadow-[0_0_10px_rgba(245,158,11,0.2)]">
-                <Zap className="w-3 h-3 fill-amber-300" /> Sprint
-              </span>
-            )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {gp.isSprint && <SprintBadgeIcon />}
             <span
               className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md border ${
                 gp.estado === "finalizado"

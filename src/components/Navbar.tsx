@@ -1,10 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { RoleBadge } from "./RoleBadge";
+import {
+  OnboardingGuideModal,
+  getOnboardingStorageKey,
+} from "./OnboardingGuideModal";
 import {
   LogOut,
   User as UserIcon,
@@ -16,6 +20,7 @@ import {
   Award,
   Gamepad2,
   ShieldAlert,
+  HelpCircle,
 } from "lucide-react";
 
 export function isEmailInInitialAdmins(email: string | null | undefined): boolean {
@@ -29,12 +34,29 @@ export function isEmailInInitialAdmins(email: string | null | undefined): boolea
 }
 
 export const Navbar: React.FC = () => {
-  const { user, profile, logout } = useAuth();
+  const { user, profile, logout, refreshProfile } = useAuth();
   const pathname = usePathname();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
 
   const isAdmin =
     profile?.role === "Administrador" || isEmailInInitialAdmins(user?.email);
+
+  // Mostrar automáticamente la Mini Guía una sola vez para usuarios nuevos
+  useEffect(() => {
+    if (!user?.uid || !profile) return;
+    if (profile.hasSeenOnboarding) return;
+    try {
+      const seenLocally =
+        typeof window !== "undefined" &&
+        window.localStorage.getItem(getOnboardingStorageKey(user.uid)) === "true";
+      if (!seenLocally) {
+        setIsOnboardingOpen(true);
+      }
+    } catch {
+      setIsOnboardingOpen(true);
+    }
+  }, [user?.uid, profile]);
 
   const handleLogout = async () => {
     try {
@@ -62,21 +84,21 @@ export const Navbar: React.FC = () => {
     },
     {
       href: "/ranking",
-      label: "Leaderboard",
-      mobileLabel: "Leaderboard",
+      label: "Tabla",
+      mobileLabel: "Tabla",
       icon: Medal,
-    },
-    {
-      href: "/premios",
-      label: "Premios",
-      mobileLabel: "Premios",
-      icon: Award,
     },
     {
       href: "/minijuegos",
       label: "Minijuegos",
-      mobileLabel: "Juegos",
+      mobileLabel: "Minijuegos",
       icon: Gamepad2,
+    },
+    {
+      href: "/premios",
+      label: "Copas",
+      mobileLabel: "Copas",
+      icon: Award,
     },
     ...(isAdmin
       ? [
@@ -95,7 +117,7 @@ export const Navbar: React.FC = () => {
       {/* ================================================================= */}
       {/* 1. BARRA SUPERIOR (TOP BAR) MINIMALISTA EN MÓVIL Y EXPANDIDA EN PC */}
       {/* ================================================================= */}
-      <header className="sticky top-0 z-40 w-full border-b border-white/10 bg-[#15151E]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-40 w-full border-b border-[#232A38] bg-[#0B0D12]/90 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           {/* Extremo Izquierdo: Marca / Logo */}
           <Link href="/inicio" className="flex items-center gap-3 shrink-0 group">
@@ -153,9 +175,19 @@ export const Navbar: React.FC = () => {
             </nav>
           )}
 
-          {/* Extremo Derecho: Avatar del usuario y botón de cerrar sesión */}
+          {/* Extremo Derecho: Guía (?), Avatar del usuario y botón de cerrar sesión */}
           {user && (
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsOnboardingOpen(true)}
+                title="Guía de Bienvenida GridProde F1"
+                aria-label="Abrir guía de bienvenida"
+                className="w-8 h-8 rounded-xl bg-white/[0.04] hover:bg-sky-400/15 border border-[#232A38] hover:border-sky-400/45 text-slate-300 hover:text-sky-300 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <HelpCircle className="w-4 h-4" />
+              </button>
+
               <div className="hidden lg:block">
                 <RoleBadge
                   role={isAdmin ? "Administrador" : profile?.role}
@@ -210,13 +242,14 @@ export const Navbar: React.FC = () => {
       {user && (
         <nav
           aria-label="Navegación principal móvil"
-          className="fixed bottom-0 left-0 w-full z-50 md:hidden bg-[#15151E]/85 backdrop-blur-xl border-t border-white/10 shadow-[0_-8px_30px_rgba(0,0,0,0.65)]"
+          className="fixed bottom-0 left-0 w-full z-50 md:hidden bg-[#0B0D12]/95 backdrop-blur-xl border-t border-[#232A38] shadow-[0_-8px_30px_rgba(0,0,0,0.7)]"
         >
           <div className="flex items-center justify-around h-16 px-1">
             {navLinks.map((item) => {
               const Icon = item.icon;
               const isActive =
                 pathname === item.href ||
+                pathname.startsWith(`${item.href}/`) ||
                 (item.href === "/inicio" && pathname === "/dashboard");
               return (
                 <Link
@@ -224,23 +257,23 @@ export const Navbar: React.FC = () => {
                   href={item.href}
                   className={`relative flex flex-col items-center justify-center gap-1 flex-1 h-full transition-colors ${
                     isActive
-                      ? "text-[#E10600]"
-                      : "text-[#8E8E93] hover:text-[#D0D0D2]"
+                      ? "text-emerald-400"
+                      : "text-slate-400 hover:text-slate-200"
                   }`}
                 >
                   {isActive && (
-                    <span className="absolute top-0 w-8 h-0.5 rounded-b-full bg-[#E10600] shadow-[0_0_10px_rgba(225,6,0,0.9)]" />
+                    <span className="absolute top-0 w-7 h-0.5 rounded-b-full bg-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.9)]" />
                   )}
                   <Icon
-                    className={`w-5 h-5 transition-transform duration-200 ${
+                    className={`w-4 h-4 transition-transform duration-200 ${
                       isActive
-                        ? "text-[#E10600] scale-110 drop-shadow-[0_0_8px_rgba(225,6,0,0.6)]"
-                        : "text-[#8E8E93]"
+                        ? "text-emerald-400 scale-110"
+                        : "text-slate-400"
                     }`}
                   />
                   <span
-                    className={`text-xs leading-none tracking-tight ${
-                      isActive ? "font-bold text-white" : "font-medium text-[#8E8E93]"
+                    className={`text-[10px] leading-none tracking-tight ${
+                      isActive ? "font-bold text-white" : "font-medium text-slate-400"
                     }`}
                   >
                     {item.mobileLabel}
@@ -251,6 +284,16 @@ export const Navbar: React.FC = () => {
           </div>
         </nav>
       )}
+
+      {/* Modal de Mini Guía de Bienvenida (Onboarding 4 pasos) */}
+      <OnboardingGuideModal
+        isOpen={isOnboardingOpen}
+        onClose={() => setIsOnboardingOpen(false)}
+        userId={user?.uid}
+        onCompleted={() => {
+          refreshProfile().catch(() => {});
+        }}
+      />
     </>
   );
 };

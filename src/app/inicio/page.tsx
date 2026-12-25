@@ -1,35 +1,39 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import Link from "next/link";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Navbar } from "@/components/Navbar";
 import { CustomF1Car } from "@/components/CustomF1Car";
 import { CarCustomizerModal } from "@/components/CarCustomizerModal";
 import { DriverGrid } from "@/components/DriverGrid";
 import { CircuitTrackSilhouette } from "@/components/CircuitTrackSilhouette";
+import { GlassButton } from "@/components/GlassButton";
+import { SprintBadgeIcon } from "@/components/SprintBadgeIcon";
 import { useAuth } from "@/context/AuthContext";
 import { useF1Data } from "@/context/F1DataContext";
 import { usePredictionWizard } from "@/context/PredictionWizardContext";
 import { getCircuitImageUrl } from "@/data/f1InitialData";
-import { getCurrentActiveGpId } from "@/data/circuits";
+import { getActiveMinigameGp } from "@/utils/minigameSchedule";
 import { GrandPrix, Prediccion } from "@/types/f1";
 import { db } from "@/lib/firebase/config";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs } from "firebase/firestore";
 import {
   getPrediccionesPorUsuario,
   getAllPredicciones,
 } from "@/lib/firebase/f1Service";
 import {
   Clock,
-  Zap,
   Flag,
   Settings,
   X,
-  ChevronRight,
   CheckCircle2,
   Lock,
   Trophy,
+  Brain,
+  Gauge,
+  Timer,
+  BarChart3,
+  ChevronRight,
 } from "lucide-react";
 
 interface TimeRemaining {
@@ -60,9 +64,9 @@ function calculateTimeRemaining(targetDateStr?: string): TimeRemaining {
 export default function InicioPage() {
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-[#15151E] text-[#D0D0D2] flex flex-col">
+      <div className="min-h-screen bg-[#0B0D12] text-slate-200 flex flex-col">
         <Navbar />
-        <main className="flex-1 w-full max-w-xl mx-auto px-4 py-5 space-y-5 pb-24 md:pb-10">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 pb-24 md:pb-10">
           <InicioContent />
         </main>
       </div>
@@ -72,32 +76,46 @@ export default function InicioPage() {
 
 function InicioContent() {
   const { user, profile } = useAuth();
-  const { pilotos, getPiloto, grandPrixList } = useF1Data();
+  const { pilotos, getPiloto, grandPrixList, allGrandPrixList } = useF1Data();
   const { openWizard } = usePredictionWizard();
 
   // Modales
   const [isCarModalOpen, setIsCarModalOpen] = useState(false);
   const [isDriverModalOpen, setIsDriverModalOpen] = useState(false);
 
-  // Predicciones del usuario y estado del Leaderboard
+  // Predicciones del usuario, estado del Leaderboard e intentos Vuelta Rápida
   const [userPreds, setUserPreds] = useState<Prediccion[]>([]);
   const [userRank, setUserRank] = useState<number | null>(null);
   const [puntosGps, setPuntosGps] = useState<number>(0);
+  const [vueltaAttempts, setVueltaAttempts] = useState<number>(0);
 
-  // Piloto favorito
   const favPiloto = getPiloto(profile?.piloto_favorito_id);
 
-  // 1. Determinar el Gran Premio Activo
-  const activeGp: GrandPrix | null = useMemo(() => {
-    if (!grandPrixList || grandPrixList.length === 0) return null;
-    const recommendedId = getCurrentActiveGpId();
-    const byId = grandPrixList.find((g) => g.id === recommendedId);
-    if (byId) return byId;
-    const upcoming = grandPrixList.find(
-      (g) => g.estado === "proximo" || g.estado === "en_curso"
-    );
-    return upcoming || grandPrixList[0];
-  }, [grandPrixList]);
+  const calendarGps = useMemo(
+    () =>
+      grandPrixList && grandPrixList.length > 0
+        ? grandPrixList
+        : allGrandPrixList,
+    [grandPrixList, allGrandPrixList]
+  );
+
+  // 1. Gran Premio Activo (primer GP 2027 no finalizado ordenado por ronda)
+  const activeGp: GrandPrix | null = useMemo(
+    () => getActiveMinigameGp(calendarGps),
+    [calendarGps]
+  );
+
+  // Último GP finalizado de la temporada 2027
+  const lastFinishedGp: GrandPrix | null = useMemo(() => {
+    const finished = calendarGps
+      .filter(
+        (g) =>
+          g.estado === "finalizado" &&
+          Boolean(g.resultados_oficiales?.p1)
+      )
+      .sort((a, b) => (b.ronda ?? 0) - (a.ronda ?? 0));
+    return finished[0] || null;
+  }, [calendarGps]);
 
   // 2. Contador regresivo hacia qualyStartTime del Gran Premio activo
   const [timeRemaining, setTimeRemaining] = useState<TimeRemaining>(() =>
@@ -113,7 +131,7 @@ function InicioContent() {
     return () => clearInterval(timer);
   }, [activeGp?.qualyStartTime]);
 
-  // 3. Cargar predicciones del usuario y calcular posición en el Leaderboard
+  // 3. Cargar predicciones del usuario, posición en el Leaderboard e intentos de Vuelta Rápida
   useEffect(() => {
     if (!user?.uid) return;
 
@@ -121,15 +139,29 @@ function InicioContent() {
 
     async function loadStatsAndRanking() {
       try {
-        const [preds, allPreds, usersSnap] = await Promise.all([
+        const [preds, allPreds, usersSnap, attemptsSnap] = await Promise.all([
           getPrediccionesPorUsuario(user!.uid),
           getAllPredicciones(),
           db ? getDocs(collection(db, "users")) : Promise.resolve(null),
+          db && activeGp?.id
+            ? getDoc(
+                doc(db, "users", user!.uid, "intentosVuelta", activeGp.id)
+              ).catch(() => null)
+            : Promise.resolve(null),
         ]);
 
         if (!isMounted) return;
 
         setUserPreds(preds);
+
+        if (attemptsSnap && attemptsSnap.exists()) {
+          const data = attemptsSnap.data();
+          setVueltaAttempts(
+            typeof data.contador === "number" ? data.contador : 0
+          );
+        } else {
+          setVueltaAttempts(0);
+        }
 
         // Suma de puntos evaluados de GPs del usuario actual
         const sumGps = preds.reduce((acc, p) => {
@@ -140,18 +172,18 @@ function InicioContent() {
         }, 0);
         setPuntosGps(sumGps);
 
-        // Calcular ranking posicional
+        // Calcular ranking posicional 2027 (solo suma de GPs, sin base heredada)
         if (usersSnap && !usersSnap.empty) {
           const userPointsMap = new Map<string, number>();
-
           usersSnap.docs.forEach((d) => {
             userPointsMap.set(d.id, 0);
           });
 
           allPreds.forEach((p) => {
-            if (typeof p.puntos_totales === "number" && p.puntos_totales > 0) {
-              const prev = userPointsMap.get(p.usuario_id) || 0;
-              userPointsMap.set(p.usuario_id, prev + p.puntos_totales);
+            const uid = p.usuario_id || p.userId;
+            if (uid && typeof p.puntos_totales === "number" && p.puntos_totales > 0) {
+              const prev = userPointsMap.get(uid) || 0;
+              userPointsMap.set(uid, prev + p.puntos_totales);
             }
           });
 
@@ -160,11 +192,7 @@ function InicioContent() {
           );
 
           const myIndex = sortedUsers.findIndex(([uid]) => uid === user!.uid);
-          if (myIndex !== -1) {
-            setUserRank(myIndex + 1);
-          } else {
-            setUserRank(1);
-          }
+          setUserRank(myIndex !== -1 ? myIndex + 1 : 1);
         }
       } catch (err) {
         console.warn("Error al calcular estadísticas del dashboard:", err);
@@ -176,7 +204,7 @@ function InicioContent() {
     return () => {
       isMounted = false;
     };
-  }, [user?.uid]);
+  }, [user?.uid, activeGp?.id]);
 
   // Puntos totales de la temporada 2027 = suma exclusiva de predicciones de GPs
   const totalUserPoints = puntosGps;
@@ -199,10 +227,9 @@ function InicioContent() {
     activeGp && userPreds.some((p) => p.grand_prix_id === activeGp.id)
   );
 
-  // Formato amigable de fecha del activo
   const formattedQualy =
     activeGpQualyDate && !isNaN(activeGpQualyDate.getTime())
-      ? activeGpQualyDate.toLocaleDateString("es-ES", {
+      ? activeGpQualyDate.toLocaleDateString("es-AR", {
           weekday: "short",
           day: "numeric",
           month: "short",
@@ -211,9 +238,16 @@ function InicioContent() {
         })
       : activeGp?.qualyStartTime || "";
 
-  // 4. Carrusel Horizontal: Auto-centrar en el GP activo en la carga inicial
-  const activeCardRef = useRef<HTMLDivElement | null>(null);
+  const displayHandle =
+    profile?.nombre ||
+    user?.displayName ||
+    user?.email?.split("@")[0] ||
+    "Piloto";
 
+  const teamName = profile?.nombre_escuderia || "Escudería en Formación";
+
+  // Auto-centrar carrusel en el GP activo
+  const activeCardRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (activeCardRef.current) {
       const timer = setTimeout(() => {
@@ -227,7 +261,7 @@ function InicioContent() {
     }
   }, [activeGp?.id]);
 
-  // 5. Bloquear scroll del body cuando el modal de pilotos está abierto
+  // Bloquear scroll del body cuando el modal de pilotos está abierto
   useEffect(() => {
     if (isDriverModalOpen) {
       const originalOverflow = document.body.style.overflow;
@@ -243,257 +277,559 @@ function InicioContent() {
     }
   }, [isDriverModalOpen]);
 
-  return (
-    <div className="space-y-4">
-      {/* =================================================================== */}
-      {/* BLOQUE 1: HERO BANNER (URGENCIA CON CONTADOR Y SILUETA)             */}
-      {/* =================================================================== */}
-      {activeGp && (
-        <section
-          aria-label="Gran Premio Actual"
-          className="relative overflow-hidden rounded-3xl bg-[#1F1F27]/80 backdrop-blur-xl border border-white/10 p-5 sm:p-6 shadow-[0_8px_32px_rgba(0,0,0,0.5)]"
-        >
-          {/* Silueta de circuito decorativa de fondo con baja opacidad */}
-          <div className="absolute -right-6 -bottom-6 sm:right-0 sm:bottom-0 opacity-15 pointer-events-none w-48 sm:w-60 h-48 sm:h-60 flex items-center justify-center">
-            <CircuitTrackSilhouette
-              silueta={getCircuitImageUrl(activeGp)}
-              size="lg"
-              className="w-full h-full"
-            />
-          </div>
+  // =========================================================================
+  // BLOQUES REUTILIZABLES (con estética telemetría #141820 / #232A38)
+  // =========================================================================
 
-          <div className="relative z-10">
-            {/* Top Bar: Ronda y Estado */}
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-red-400 bg-red-500/10 border border-red-500/20 px-2.5 py-1 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#E10600] animate-ping" />
-                Ronda {activeGp.ronda} • Próxima Cita
-              </span>
-
-              {activeGp.isSprint && (
-                <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 bg-amber-400/10 border border-amber-400/30 px-2 py-0.5 rounded-md">
-                  Sprint Race
-                </span>
-              )}
-            </div>
-
-            {/* Nombre del GP y Bandera */}
-            <div className="flex items-center gap-2.5 mb-1">
-              <span className="text-2xl shrink-0">{activeGp.bandera}</span>
-              <h1 className="text-lg sm:text-xl font-black text-white leading-tight tracking-tight">
-                {activeGp.nombre}
-              </h1>
-            </div>
-
-            {/* Circuito y Fecha */}
-            <p className="text-xs text-[#8E8E93] mb-4">
-              {activeGp.circuito} •{" "}
-              <span className="text-white/80 font-medium capitalize">
-                Qualy: {formattedQualy}
-              </span>
-            </p>
-
-            {/* Contador Regresivo en tiempo real */}
-            {!timeRemaining.isExpired ? (
-              <div className="mb-4">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#8E8E93] uppercase tracking-wider mb-2">
-                  <Clock className="w-3.5 h-3.5 text-[#E10600]" />
-                  <span>Cierre de pronósticos en:</span>
-                </div>
-
-                <div className="grid grid-cols-4 gap-2">
-                  <div className="bg-black/40 backdrop-blur-md border border-white/10 rounded-xl py-2 px-1 text-center shadow-inner">
-                    <div className="text-xl sm:text-2xl font-black text-white font-mono leading-tight">
-                      {timeRemaining.days}
-                    </div>
-                    <div className="text-[9px] uppercase tracking-wider text-[#8E8E93] font-bold">
-                      DÍAS
-                    </div>
-                  </div>
-
-                  <div className="bg-black/40 backdrop-blur-md border border-white/10 rounded-xl py-2 px-1 text-center shadow-inner">
-                    <div className="text-xl sm:text-2xl font-black text-white font-mono leading-tight">
-                      {String(timeRemaining.hours).padStart(2, "0")}
-                    </div>
-                    <div className="text-[9px] uppercase tracking-wider text-[#8E8E93] font-bold">
-                      HORAS
-                    </div>
-                  </div>
-
-                  <div className="bg-black/40 backdrop-blur-md border border-white/10 rounded-xl py-2 px-1 text-center shadow-inner">
-                    <div className="text-xl sm:text-2xl font-black text-white font-mono leading-tight">
-                      {String(timeRemaining.minutes).padStart(2, "0")}
-                    </div>
-                    <div className="text-[9px] uppercase tracking-wider text-[#8E8E93] font-bold">
-                      MIN
-                    </div>
-                  </div>
-
-                  <div className="bg-black/40 backdrop-blur-md border border-white/10 rounded-xl py-2 px-1 text-center shadow-inner">
-                    <div className="text-xl sm:text-2xl font-black text-red-400 font-mono leading-tight animate-pulse">
-                      {String(timeRemaining.seconds).padStart(2, "0")}
-                    </div>
-                    <div className="text-[9px] uppercase tracking-wider text-[#8E8E93] font-bold">
-                      SEG
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="bg-red-950/30 border border-[#E10600]/30 rounded-xl p-3 my-4 text-center">
-                <p className="text-xs font-bold text-red-200">
-                  🔴 ¡Fin de semana de Gran Premio en curso!
-                </p>
-                <p className="text-[10px] text-[#8E8E93]">
-                  Los pronósticos para este evento se encuentran cerrados
-                </p>
-              </div>
-            )}
-
-            {/* Botón de Acción Principal (Abre el Wizard) */}
-            <button
-              type="button"
-              onClick={() => openWizard(activeGp)}
-              className={`w-full py-3.5 px-4 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg ${
-                isActiveLocked
-                  ? hasPredForActiveGp
-                    ? "bg-[#1F1F27] border border-white/20 text-white hover:bg-white/10"
-                    : "bg-white/5 border border-white/10 text-[#8E8E93]"
-                  : "bg-[#E10600] hover:bg-[#C10500] text-white shadow-[#E10600]/30 hover:scale-[1.01]"
-              }`}
-            >
-              {isActiveLocked ? (
-                hasPredForActiveGp ? (
-                  <>
-                    <Flag className="w-4 h-4 text-amber-400" />
-                    <span>Ver Mi Pronóstico Guardado</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-4 h-4 text-[#8E8E93]" />
-                    <span>Pronóstico Cerrado</span>
-                  </>
-                )
-              ) : hasPredForActiveGp ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4 text-green-400" />
-                  <span>Editar Mi Pronóstico</span>
-                </>
-              ) : (
-                <>
-                  <Flag className="w-4 h-4" />
-                  <span>Cargar Mi Pronóstico</span>
-                </>
-              )}
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* =================================================================== */}
-      {/* BLOQUE 2: DASHBOARD DE ESCUDERÍA (HORIZONTAL COMPACTO)              */}
-      {/* =================================================================== */}
+  const renderHeroGpCard = (isMobile: boolean) => {
+    if (!activeGp) return null;
+    return (
       <section
-        aria-label="Dashboard de Escudería"
-        className="rounded-2xl bg-[#1F1F27]/75 backdrop-blur-xl border border-white/10 p-3.5 sm:p-4 shadow-xl flex items-center justify-between gap-3"
+        aria-label="Gran Premio Actual"
+        className="relative overflow-hidden rounded-2xl bg-[#141820] border border-[#232A38] p-5 sm:p-6 shadow-[0_12px_40px_rgba(0,0,0,0.45)] flex flex-col justify-between h-full"
       >
-        {/* Izquierda: Thumbnail del Auto F1 */}
-        <div className="w-24 sm:w-28 h-12 sm:h-14 bg-black/50 border border-white/10 rounded-xl p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
-          <CustomF1Car
-            modelo={profile?.modeloAuto}
-            diseno={profile?.disenoAuto}
-            colores={profile?.coloresAuto}
+        {/* Línea de velocidad sutil superior */}
+        <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#E10600] via-emerald-400/50 to-transparent" />
+
+        {/* Silueta SVG de la pista como marca de agua de fondo (NO cambiar a columna separada) */}
+        <div
+          aria-hidden="true"
+          className="absolute -right-6 -bottom-6 sm:right-2 sm:bottom-0 opacity-[0.08] pointer-events-none w-52 sm:w-64 h-52 sm:h-64 flex items-center justify-center"
+        >
+          <CircuitTrackSilhouette
+            silueta={getCircuitImageUrl(activeGp)}
+            size="lg"
             className="w-full h-full"
           />
         </div>
 
-        {/* Centro: Nombre de escudería y piloto favorito */}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[9px] font-black uppercase tracking-wider text-[#E10600]">
-              Mi Escudería
-            </span>
-          </div>
-          <h2 className="text-sm sm:text-base font-black text-white truncate leading-tight">
-            {profile?.nombre_escuderia || "Escudería en Formación"}
-          </h2>
-          <p className="text-[11px] text-[#8E8E93] truncate mt-0.5">
-            {favPiloto ? (
-              <span>Fav: <span className="text-white/90 font-medium">{favPiloto.nombre}</span></span>
-            ) : (
-              <span className="italic text-[#71717A]">Sin piloto favorito</span>
-            )}
-          </p>
-        </div>
-
-        {/* Derecha: Posición 🏆, Puntos Totales y Botón de Ajustes ⚙️ */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="text-right">
-            <div className="flex items-center justify-end gap-1 text-amber-400 font-black text-xs sm:text-sm leading-tight">
-              <span>🏆</span>
-              <span>{userRank !== null ? `#${userRank}` : "—"}</span>
+        <div className="relative z-10 space-y-4">
+          {/* Top bar: Ronda + Sprint Icon minimalista + Badge dinámico CARGADO/PENDIENTE */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-slate-300 bg-white/[0.04] border border-[#232A38] px-2.5 py-1 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#E10600] animate-ping" />
+                Ronda {activeGp.ronda} • Próximo GP
+              </span>
+              {activeGp.isSprint && <SprintBadgeIcon />}
             </div>
-            <p className="text-xs sm:text-sm font-black text-white leading-tight">
-              {totalUserPoints}{" "}
-              <span className="text-[10px] font-normal text-[#8E8E93]">pts</span>
+
+            {hasPredForActiveGp ? (
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <CheckCircle2 className="w-3 h-3" />
+                CARGADO
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                <Clock className="w-3 h-3" />
+                PENDIENTE
+              </span>
+            )}
+          </div>
+
+          {/* Título compacto del GP + Circuito */}
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xl sm:text-2xl shrink-0">{activeGp.bandera}</span>
+              <h1 className="text-lg sm:text-2xl font-black text-white leading-tight tracking-tight">
+                {activeGp.nombre}
+              </h1>
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              {activeGp.circuito} •{" "}
+              <span className="text-slate-300 font-medium capitalize">
+                Cierre: {formattedQualy}
+              </span>
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsCarModalOpen(true)}
-            title="Personalizar Escudería y Auto"
-            className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-[#8E8E93] hover:text-white transition-colors"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
+          {/* Countdown compacto en una sola línea */}
+          {!timeRemaining.isExpired ? (
+            <div className="inline-flex flex-wrap items-center gap-2.5 rounded-xl bg-[#0B0D12]/90 border border-[#232A38] px-3.5 py-2">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <Clock className="w-3.5 h-3.5 text-[#E10600]" />
+                Cierra en
+              </span>
+              <div className="flex items-center gap-1.5 font-mono text-xs sm:text-sm font-black text-white">
+                <span>
+                  {timeRemaining.days}
+                  <span className="text-[10px] text-slate-400 font-sans ml-0.5">d</span>
+                </span>
+                <span className="text-slate-600">:</span>
+                <span>
+                  {String(timeRemaining.hours).padStart(2, "0")}
+                  <span className="text-[10px] text-slate-400 font-sans ml-0.5">h</span>
+                </span>
+                <span className="text-slate-600">:</span>
+                <span>
+                  {String(timeRemaining.minutes).padStart(2, "0")}
+                  <span className="text-[10px] text-slate-400 font-sans ml-0.5">m</span>
+                </span>
+                <span className="text-slate-600">:</span>
+                <span className="text-emerald-400">
+                  {String(timeRemaining.seconds).padStart(2, "0")}
+                  <span className="text-[10px] text-emerald-400/70 font-sans ml-0.5">s</span>
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-2 rounded-xl bg-[#E10600]/10 border border-[#E10600]/30 px-3.5 py-2 text-xs font-bold text-red-200">
+              <Lock className="w-3.5 h-3.5 text-[#E10600]" />
+              <span>Pronósticos cerrados para este GP</span>
+            </div>
+          )}
+
+          {/* Botón Principal con GlassButton */}
+          <div className="pt-1">
+            {isActiveLocked ? (
+              <GlassButton
+                variant="subtle"
+                size="lg"
+                fullWidth={isMobile}
+                onClick={() => openWizard(activeGp)}
+              >
+                {hasPredForActiveGp ? (
+                  <>
+                    <Flag className="w-4 h-4 text-emerald-400" />
+                    <span>VER MI PRONÓSTICO GUARDADO</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-4 h-4 text-slate-400" />
+                    <span>PRONÓSTICO CERRADO</span>
+                  </>
+                )}
+              </GlassButton>
+            ) : (
+              <GlassButton
+                variant="emerald"
+                size="lg"
+                fullWidth={isMobile}
+                onClick={() => openWizard(activeGp)}
+              >
+                {hasPredForActiveGp ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>VER / EDITAR PRONÓSTICO</span>
+                  </>
+                ) : (
+                  <>
+                    <Flag className="w-4 h-4" />
+                    <span>CARGAR MI PRONÓSTICO</span>
+                  </>
+                )}
+              </GlassButton>
+            )}
+          </div>
         </div>
       </section>
+    );
+  };
 
-      {/* =================================================================== */}
-      {/* BANNER PROMOCIONAL: VUELTA RÁPIDA (MUY FINO CON RAYO ⚡)            */}
-      {/* =================================================================== */}
-      <Link
-        href="/minijuegos/vuelta"
-        className="group relative overflow-hidden rounded-xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-[#1F1F27]/80 to-amber-500/10 hover:border-amber-400/60 p-3 flex items-center justify-between gap-3 shadow-lg transition-all"
+  const renderLastGpResultCard = () => {
+    const p1 = lastFinishedGp?.resultados_oficiales?.p1
+      ? getPiloto(lastFinishedGp.resultados_oficiales.p1)
+      : null;
+    const p2 = lastFinishedGp?.resultados_oficiales?.p2
+      ? getPiloto(lastFinishedGp.resultados_oficiales.p2)
+      : null;
+    const p3 = lastFinishedGp?.resultados_oficiales?.p3
+      ? getPiloto(lastFinishedGp.resultados_oficiales.p3)
+      : null;
+
+    return (
+      <section
+        aria-label="Resultado del Último GP"
+        className="rounded-2xl bg-[#141820] border border-[#232A38] p-4 sm:p-5 flex flex-col justify-between gap-3"
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-amber-400/20 text-amber-400 flex items-center justify-center shrink-0">
-            <Zap className="w-4 h-4 fill-amber-400" />
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+            <h2 className="text-xs font-black uppercase tracking-wider text-white">
+              Resultado del Último GP
+            </h2>
           </div>
-          <p className="text-xs sm:text-sm font-bold text-white truncate">
-            Vuelta Rápida:{" "}
-            <span className="text-amber-400 font-black">¡Sumá +1 Pt</span> en{" "}
-            {activeGp?.pais || "este GP"}!
-          </p>
+          {lastFinishedGp && (
+            <span className="text-[10px] font-bold text-slate-400">
+              R{lastFinishedGp.ronda} {lastFinishedGp.bandera}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-1 text-xs text-amber-400 font-bold shrink-0 group-hover:translate-x-0.5 transition-transform">
-          <span className="hidden xs:inline">Desafío Semanal</span>
-          <ChevronRight className="w-4 h-4" />
-        </div>
-      </Link>
+        {lastFinishedGp ? (
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-slate-300 truncate">
+              {lastFinishedGp.nombre}
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { pos: "P1", driver: p1, code: lastFinishedGp.resultados_oficiales.p1, accent: "text-[#ffd700] border-[#ffd700]/30 bg-[#ffd700]/5" },
+                { pos: "P2", driver: p2, code: lastFinishedGp.resultados_oficiales.p2, accent: "text-slate-200 border-slate-400/30 bg-slate-400/5" },
+                { pos: "P3", driver: p3, code: lastFinishedGp.resultados_oficiales.p3, accent: "text-[#cd7f32] border-[#cd7f32]/30 bg-[#cd7f32]/5" },
+              ].map((item) => (
+                <div
+                  key={item.pos}
+                  className={`rounded-xl border px-2.5 py-2 text-center ${item.accent}`}
+                >
+                  <span className="block text-[9px] font-black uppercase tracking-wider opacity-80">
+                    {item.pos}
+                  </span>
+                  <span className="block text-xs font-black font-mono text-white mt-0.5 truncate">
+                    {item.driver?.id || item.code || "—"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl bg-[#0B0D12] border border-[#232A38] p-3.5 text-center space-y-1">
+            <p className="text-xs font-bold text-white">
+              Temporada 2027 por comenzar
+            </p>
+            <p className="text-[11px] text-slate-400">
+              Aquí verás el podio oficial al finalizar cada fecha.
+            </p>
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* =================================================================== */}
+      {/* VISTA MÓVIL (< lg): COMPACT STRIP + HERO + 2x2 + ÚLTIMO GP          */}
+      {/* =================================================================== */}
+      <div className="lg:hidden space-y-4">
+        {/* Compact Strip Superior: Auto + Escudería + @usuario + P1 • X pts */}
+        <section
+          aria-label="Resumen de Piloto"
+          className="rounded-2xl bg-[#141820] border border-[#232A38] px-3.5 py-3 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-16 h-10 rounded-xl bg-[#0B0D12] border border-[#232A38] p-1 flex items-center justify-center shrink-0 overflow-hidden">
+              <CustomF1Car
+                modelo={profile?.modeloAuto}
+                diseno={profile?.disenoAuto}
+                colores={profile?.coloresAuto}
+                className="w-full h-full"
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-white truncate leading-tight">
+                {teamName}
+              </p>
+              <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                @{displayHandle}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="rounded-xl bg-[#0B0D12] border border-[#232A38] px-2.5 py-1.5 text-right">
+              <span className="text-xs font-black font-mono text-emerald-400">
+                P{userRank ?? "—"}
+              </span>
+              <span className="text-slate-600 mx-1">•</span>
+              <span className="text-xs font-black font-mono text-white">
+                {totalUserPoints}{" "}
+                <span className="text-[10px] font-sans font-normal text-slate-400">
+                  pts
+                </span>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsCarModalOpen(true)}
+              title="Personalizar Escudería y Auto"
+              className="w-8 h-8 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-[#232A38] flex items-center justify-center text-slate-400 hover:text-white transition-colors"
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </section>
+
+        {/* Hero Próximo GP (Mobile, w-full GlassButton) */}
+        {renderHeroGpCard(true)}
+
+        {/* Grilla 2x2 de Accesos Rápidos (Trivia, Vuelta Rápida X/5, Semáforo, Estadísticas Cian) */}
+        <section aria-label="Accesos rápidos" className="grid grid-cols-2 gap-3">
+          <GlassButton
+            variant="subtle"
+            size="md"
+            href="/minijuegos/trivia"
+            fullWidth
+            className="flex-col !py-3.5 !px-3 h-full"
+          >
+            <div className="flex flex-col items-center gap-1.5 text-center">
+              <Brain className="w-5 h-5 text-amber-400" />
+              <span className="text-[11px] font-black text-white">
+                Trivia Semanal
+              </span>
+              <span className="text-[10px] font-semibold normal-case tracking-normal text-slate-400">
+                5 preguntas
+              </span>
+            </div>
+          </GlassButton>
+
+          <GlassButton
+            variant="subtle"
+            size="md"
+            href={activeGp ? `/minijuegos/vuelta?gp=${activeGp.id}` : "/minijuegos/vuelta"}
+            fullWidth
+            className="flex-col !py-3.5 !px-3 h-full"
+          >
+            <div className="flex flex-col items-center gap-1.5 text-center">
+              <Gauge className="w-5 h-5 text-emerald-400" />
+              <span className="text-[11px] font-black text-white">
+                Vuelta Rápida
+              </span>
+              <span className="text-[10px] font-mono font-bold normal-case tracking-normal text-emerald-400">
+                {vueltaAttempts}/5 intentos
+              </span>
+            </div>
+          </GlassButton>
+
+          <GlassButton
+            variant="subtle"
+            size="md"
+            href="/minijuegos/semaforo"
+            fullWidth
+            className="flex-col !py-3.5 !px-3 h-full"
+          >
+            <div className="flex flex-col items-center gap-1.5 text-center">
+              <Timer className="w-5 h-5 text-[#E10600]" />
+              <span className="text-[11px] font-black text-white">
+                Semáforo
+              </span>
+              <span className="text-[10px] font-semibold normal-case tracking-normal text-slate-400">
+                Reflejos FIA
+              </span>
+            </div>
+          </GlassButton>
+
+          <GlassButton
+            variant="cyan"
+            size="md"
+            fullWidth
+            onClick={() => setIsDriverModalOpen(true)}
+            className="flex-col !py-3.5 !px-3 h-full"
+          >
+            <div className="flex flex-col items-center gap-1.5 text-center">
+              <BarChart3 className="w-5 h-5 text-sky-300" />
+              <span className="text-[11px] font-black text-white">
+                Estadísticas
+              </span>
+              <span className="text-[10px] font-semibold normal-case tracking-normal text-sky-300">
+                {pilotos.length} Pilotos
+              </span>
+            </div>
+          </GlassButton>
+        </section>
+
+        {/* Resultado del Último GP */}
+        {renderLastGpResultCard()}
+      </div>
 
       {/* =================================================================== */}
-      {/* BLOQUE 3: CALENDARIO (CARRUSEL HORIZONTAL CON AUTO-CENTER)          */}
+      {/* VISTA PC (lg:grid-cols-12): HERO + DRIVER CARD + FILA MEDIA 3 COLS  */}
       {/* =================================================================== */}
-      <section aria-label="Calendario de Grandes Premios" className="space-y-3">
+      <div className="hidden lg:block space-y-5">
+        {/* Fila Superior: Hero (8 cols) + Driver Card (4 cols) */}
+        <div className="grid grid-cols-12 gap-5 items-stretch">
+          <div className="col-span-8">{renderHeroGpCard(false)}</div>
+
+          {/* Driver Card (Mi Perfil) */}
+          <aside
+            aria-label="Driver Card"
+            className="col-span-4 rounded-2xl bg-[#141820] border border-[#232A38] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.45)] flex flex-col justify-between gap-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  Driver Card • 2027
+                </span>
+                <h2 className="text-base font-black text-white truncate mt-0.5">
+                  {teamName}
+                </h2>
+                <p className="text-xs text-slate-400 truncate">
+                  @{displayHandle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCarModalOpen(true)}
+                title="Personalizar Escudería y Auto"
+                className="w-9 h-9 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-[#232A38] flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Avatar de Auto F1 personalizado */}
+            <div className="w-full h-24 rounded-xl bg-[#0B0D12] border border-[#232A38] p-2.5 flex items-center justify-center overflow-hidden">
+              <CustomF1Car
+                modelo={profile?.modeloAuto}
+                diseno={profile?.disenoAuto}
+                colores={profile?.coloresAuto}
+                className="w-full h-full"
+              />
+            </div>
+
+            {/* Posición Campeonato + Puntaje 2027 */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl bg-[#0B0D12] border border-[#232A38] p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Posición
+                </span>
+                <span className="block text-xl font-black font-mono text-emerald-400 mt-0.5">
+                  P{userRank ?? "—"}
+                </span>
+              </div>
+              <div className="rounded-xl bg-[#0B0D12] border border-[#232A38] p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Puntos 2027
+                </span>
+                <span className="block text-xl font-black font-mono text-white mt-0.5">
+                  {totalUserPoints}{" "}
+                  <span className="text-xs font-sans font-normal text-slate-400">
+                    pts
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {favPiloto && (
+              <p className="text-[11px] text-slate-400 truncate">
+                Piloto favorito:{" "}
+                <span className="text-slate-200 font-bold">
+                  {favPiloto.nombre}
+                </span>
+              </p>
+            )}
+          </aside>
+        </div>
+
+        {/* Fila Media: 3 Columnas */}
+        <div className="grid grid-cols-3 gap-5 items-stretch">
+          {/* Col 1: Resultado del Último GP */}
+          {renderLastGpResultCard()}
+
+          {/* Col 2: Accesos rápidos a Minijuegos (3 GlassButton compactos) */}
+          <section
+            aria-label="Accesos rápidos a Minijuegos"
+            className="rounded-2xl bg-[#141820] border border-[#232A38] p-5 flex flex-col justify-between gap-3"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-black uppercase tracking-wider text-white">
+                Minijuegos Semanales
+              </h2>
+              <span className="text-[10px] font-bold text-slate-400">
+                GP Activo
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <GlassButton
+                variant="subtle"
+                size="sm"
+                href="/minijuegos/trivia"
+                fullWidth
+                className="!justify-between"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Brain className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Trivia Semanal</span>
+                </span>
+                <span className="text-[10px] font-mono text-slate-400 normal-case">
+                  5 preg.
+                </span>
+              </GlassButton>
+
+              <GlassButton
+                variant="subtle"
+                size="sm"
+                href={activeGp ? `/minijuegos/vuelta?gp=${activeGp.id}` : "/minijuegos/vuelta"}
+                fullWidth
+                className="!justify-between"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Gauge className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Vuelta Rápida</span>
+                </span>
+                <span className="text-[10px] font-mono text-emerald-400">
+                  {vueltaAttempts}/5
+                </span>
+              </GlassButton>
+
+              <GlassButton
+                variant="subtle"
+                size="sm"
+                href="/minijuegos/semaforo"
+                fullWidth
+                className="!justify-between"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Timer className="w-3.5 h-3.5 text-[#E10600]" />
+                  <span>Semáforo de Largada</span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+              </GlassButton>
+            </div>
+          </section>
+
+          {/* Col 3: Estadísticas de Pilotos (Muy visible con borde cian #38BDF8) */}
+          <section
+            aria-label="Estadísticas de Pilotos"
+            className="rounded-2xl bg-[#141820] border border-sky-400/45 shadow-[0_0_28px_rgba(56,189,248,0.12)] p-5 flex flex-col justify-between gap-4"
+          >
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-sky-400">
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Telemetría de Parrilla</span>
+              </div>
+              <h2 className="text-base font-black text-white leading-tight">
+                Estadísticas de Pilotos
+              </h2>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Consultá rendimiento de temporada, duelos H2H de clasificación, rachas y perfil histórico de toda la parrilla.
+              </p>
+            </div>
+
+            <GlassButton
+              variant="cyan"
+              size="md"
+              fullWidth
+              onClick={() => setIsDriverModalOpen(true)}
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>Ver Estadísticas • {pilotos.length} Pilotos</span>
+            </GlassButton>
+          </section>
+        </div>
+      </div>
+
+      {/* =================================================================== */}
+      {/* CALENDARIO OFICIAL 2027 (CARRUSEL HORIZONTAL COMPACTO)              */}
+      {/* =================================================================== */}
+      <section aria-label="Calendario de Grandes Premios" className="space-y-3 pt-1">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-black text-white tracking-tight uppercase flex items-center gap-2">
-            <span>🏁 Calendario Oficial 2026</span>
+          <h2 className="text-xs sm:text-sm font-black text-white tracking-wider uppercase flex items-center gap-2">
+            <Flag className="w-3.5 h-3.5 text-[#E10600]" />
+            <span>Calendario Oficial 2027</span>
           </h2>
-          <span className="text-[11px] text-[#8E8E93]">
-            Deslizá para explorar
+          <span className="text-[11px] text-slate-400">
+            {calendarGps.length} Grandes Premios
           </span>
         </div>
 
-        {/* Carrusel Horizontal Scrollable con Snap y Auto-centrado */}
         <div className="flex overflow-x-auto snap-x snap-mandatory scrollbar-none gap-3.5 pb-2 -mx-4 px-4 sm:mx-0 sm:px-0">
-          {grandPrixList.map((gp) => {
+          {calendarGps.map((gp) => {
             const isActive = gp.id === activeGp?.id;
             const gpDate = new Date(gp.qualyStartTime);
             const formattedDate = !isNaN(gpDate.getTime())
-              ? gpDate.toLocaleDateString("es-ES", {
+              ? gpDate.toLocaleDateString("es-AR", {
                   day: "numeric",
                   month: "short",
                 })
@@ -510,49 +846,48 @@ function InicioContent() {
               <div
                 key={gp.id}
                 ref={isActive ? activeCardRef : null}
-                className={`w-[260px] sm:w-[280px] shrink-0 snap-center rounded-2xl p-4 flex flex-col justify-between transition-all ${
+                className={`w-[245px] sm:w-[265px] shrink-0 snap-center rounded-2xl p-4 flex flex-col justify-between transition-all ${
                   isActive
-                    ? "bg-[#1F1F27] border-2 border-[#E10600] shadow-[0_0_20px_rgba(225,6,0,0.25)] ring-1 ring-[#E10600]/40"
-                    : "bg-[#1F1F27]/70 backdrop-blur-md border border-white/10 hover:border-white/20"
+                    ? "bg-[#141820] border border-emerald-400/60 shadow-[0_0_24px_rgba(16,185,129,0.16)]"
+                    : "bg-[#141820]/90 border border-[#232A38] hover:border-white/20"
                 }`}
               >
                 <div>
-                  {/* Header de la tarjeta */}
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-xs font-bold text-[#8E8E93]">
+                    <span className="text-[11px] font-bold text-slate-400">
                       Ronda {gp.ronda}
                     </span>
-
-                    {isActive ? (
-                      <span className="text-[9px] font-black uppercase tracking-wider text-red-400 bg-red-500/15 border border-red-500/30 px-2 py-0.5 rounded-full">
-                        En Curso
-                      </span>
-                    ) : isGpLocked ? (
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#8E8E93] bg-white/5 px-2 py-0.5 rounded-full">
-                        Finalizado
-                      </span>
-                    ) : (
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-green-400 bg-green-500/10 px-2 py-0.5 rounded-full">
-                        Próximo
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {gp.isSprint && <SprintBadgeIcon className="w-5 h-5" />}
+                      {isGpLocked ? (
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 bg-white/5 px-2 py-0.5 rounded-full">
+                          Finalizado
+                        </span>
+                      ) : hasUserPrediction ? (
+                        <span className="text-[9px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                          Cargado
+                        </span>
+                      ) : (
+                        <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                          Pendiente
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Nombre y País */}
-                  <div className="flex items-start gap-2 mb-3">
-                    <span className="text-xl shrink-0 mt-0.5">{gp.bandera}</span>
+                  <div className="flex items-start gap-2 mb-2.5">
+                    <span className="text-lg shrink-0 mt-0.5">{gp.bandera}</span>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-black text-white leading-tight truncate">
+                      <h3 className="text-xs sm:text-sm font-black text-white leading-tight truncate">
                         {gp.nombre}
                       </h3>
-                      <p className="text-[11px] text-[#8E8E93] truncate">
+                      <p className="text-[11px] text-slate-400 truncate">
                         {gp.circuito}
                       </p>
                     </div>
                   </div>
 
-                  {/* Silueta del circuito centrada */}
-                  <div className="h-20 w-full flex items-center justify-center py-1 my-1">
+                  <div className="h-16 w-full flex items-center justify-center py-1 my-1">
                     <CircuitTrackSilhouette
                       silueta={getCircuitImageUrl(gp)}
                       size="md"
@@ -561,25 +896,19 @@ function InicioContent() {
                   </div>
                 </div>
 
-                {/* Pie con fecha y botón */}
-                <div className="pt-3 border-t border-white/5 space-y-2 mt-2">
-                  <div className="flex items-center justify-between text-[11px] text-[#8E8E93]">
-                    <span>Fecha Qualy:</span>
-                    <span className="font-semibold text-white">
+                <div className="pt-2.5 border-t border-[#232A38] space-y-2 mt-2">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>Cierre Qualy:</span>
+                    <span className="font-semibold text-slate-200">
                       {formattedDate}
                     </span>
                   </div>
 
-                  <button
-                    type="button"
+                  <GlassButton
+                    variant={isGpLocked ? "subtle" : isActive ? "emerald" : "subtle"}
+                    size="sm"
+                    fullWidth
                     onClick={() => openWizard(gp)}
-                    className={`w-full py-2 px-3 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${
-                      isGpLocked
-                        ? "bg-white/5 text-[#8E8E93] hover:text-white"
-                        : isActive
-                        ? "bg-[#E10600] hover:bg-[#C10500] text-white shadow-md shadow-[#E10600]/20"
-                        : "bg-white/10 hover:bg-white/15 text-white"
-                    }`}
                   >
                     {isGpLocked ? (
                       <>
@@ -588,8 +917,8 @@ function InicioContent() {
                       </>
                     ) : hasUserPrediction ? (
                       <>
-                        <CheckCircle2 className="w-3 h-3 text-green-400" />
-                        <span>Editar Pronóstico</span>
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Editar</span>
                       </>
                     ) : (
                       <>
@@ -597,7 +926,7 @@ function InicioContent() {
                         <span>Pronosticar</span>
                       </>
                     )}
-                  </button>
+                  </GlassButton>
                 </div>
               </div>
             );
@@ -606,25 +935,7 @@ function InicioContent() {
       </section>
 
       {/* =================================================================== */}
-      {/* BOTÓN PARRILLA Y ESTADÍSTICAS (ABRE BOTTOM SHEET / MODAL)           */}
-      {/* =================================================================== */}
-      <button
-        type="button"
-        onClick={() => setIsDriverModalOpen(true)}
-        className="w-full py-3.5 px-4 rounded-2xl bg-[#1F1F27]/75 backdrop-blur-xl border border-white/10 hover:border-[#E10600]/40 text-white font-bold text-sm flex items-center justify-between shadow-lg hover:shadow-xl transition-all group"
-      >
-        <div className="flex items-center gap-2.5">
-          <span className="text-base">🏁</span>
-          <span>Ver Parrilla y Estadísticas</span>
-        </div>
-        <div className="flex items-center gap-1 text-xs text-[#8E8E93] group-hover:text-white transition-colors">
-          <span>{pilotos.length} Pilotos</span>
-          <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-        </div>
-      </button>
-
-      {/* =================================================================== */}
-      {/* MODAL DE PARRILLA Y ESTADÍSTICAS (BOTTOM SHEET / DIALOG)            */}
+      {/* MODAL DE PARRILLA Y ESTADÍSTICAS                                    */}
       {/* =================================================================== */}
       {isDriverModalOpen && (
         <div
@@ -635,22 +946,21 @@ function InicioContent() {
           onClick={() => setIsDriverModalOpen(false)}
         >
           <div
-            className="w-full max-w-3xl bg-[#15151E] border border-white/10 rounded-t-3xl sm:rounded-3xl max-h-[88vh] flex flex-col shadow-2xl overscroll-contain animate-in slide-in-from-bottom duration-200"
+            className="w-full max-w-3xl bg-[#0B0D12] border border-[#232A38] rounded-t-3xl sm:rounded-2xl max-h-[88vh] flex flex-col shadow-2xl overscroll-contain animate-in slide-in-from-bottom duration-200"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Encabezado del Modal */}
-            <div className="flex items-center justify-between p-4 sm:p-5 border-b border-[#2D2D38]">
+            <div className="flex items-center justify-between p-4 sm:p-5 border-b border-[#232A38]">
               <div className="flex items-center gap-2.5">
-                <span className="text-xl">🏁</span>
+                <BarChart3 className="w-5 h-5 text-sky-400" />
                 <div>
                   <h3
                     id="driver-grid-modal-title"
                     className="text-base sm:text-lg font-black text-white"
                   >
-                    Parrilla Oficial F1 2026
+                    Estadísticas de Pilotos • F1 2027
                   </h3>
-                  <p className="text-xs text-[#8E8E93]">
-                    {pilotos.length} pilotos oficiales • Toca un piloto para ver sus estadísticas
+                  <p className="text-xs text-slate-400">
+                    {pilotos.length} pilotos oficiales • Tocá un piloto para ver su telemetría
                   </p>
                 </div>
               </div>
@@ -658,14 +968,13 @@ function InicioContent() {
               <button
                 type="button"
                 onClick={() => setIsDriverModalOpen(false)}
-                className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-[#8E8E93] hover:text-white transition-colors"
+                className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-[#232A38] flex items-center justify-center text-slate-400 hover:text-white transition-colors cursor-pointer"
                 aria-label="Cerrar modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Contenido con DriverGrid */}
             <div className="overflow-y-auto p-4 sm:p-6 overscroll-contain flex-1">
               <DriverGrid selectable={false} enableModal={true} />
             </div>
