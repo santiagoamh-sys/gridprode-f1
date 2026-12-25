@@ -32,17 +32,18 @@ export const INITIAL_PILOTOS: Piloto[] = pilotsData.map((p) => ({
 }));
 
 const createEmptyResultados = (isSprint: boolean): ResultadosOficiales => ({
-  q1: null,
-  q2: null,
   q3: null,
+  pole: null,
   p1: null,
   p2: null,
   p3: null,
+  posicion_colapinto: null,
+  dnfCount: null,
   dnf: null,
   vuelta_rapida: null,
   piloto_del_dia: null,
   escuderia: null,
-  posicion_colapinto: null,
+  safetyCar: null,
   ...(isSprint
     ? {
         sprintPole: null,

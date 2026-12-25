@@ -69,12 +69,28 @@ export async function iniciarTemporada2027(
     if (onProgress) onProgress(msg);
   };
 
-  // 1. Borrar todas las predicciones
-  report("1/5 • Eliminando predicciones de 2026...");
-  const predsSnap = await getDocs(collection(db, "predicciones"));
-  const prediccionesEliminadas = await deleteRefsInBatches(
-    predsSnap.docs.map((d) => d.ref)
+  // 1. Borrar todas las predicciones (GPs + Anuales 2027) y resetear config de temporada
+  report("1/5 • Eliminando predicciones y campeones anuales...");
+  const [predsSnap, annualsSnap] = await Promise.all([
+    getDocs(collection(db, "predicciones")),
+    getDocs(collection(db, "predicciones_anuales_2027")),
+  ]);
+  const prediccionesEliminadas = await deleteRefsInBatches([
+    ...predsSnap.docs.map((d) => d.ref),
+    ...annualsSnap.docs.map((d) => d.ref),
+  ]);
+  const cfgBatch = writeBatch(db);
+  cfgBatch.set(
+    doc(db, "season_config", "2027"),
+    {
+      annualPredictionsLocked: false,
+      pilotoCampeonOficial: null,
+      escuderiaCampeonaOficial: null,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
   );
+  await cfgBatch.commit();
 
   // 2. Borrar intentos/récords de minijuegos y trivias de 2026
   report("2/5 • Limpiando minijuegos, trivias y tablas semanales de 2026...");
@@ -158,6 +174,8 @@ export async function iniciarTemporada2027(
         {
           puntaje_global: 0,
           puntos_pronosticos_gp: 0,
+          puntos_anuales_2027: 0,
+          turbos_usados_2027: 0,
           puntosTotales: 0,
           puntos_totales: 0,
           puntosBase: 0,

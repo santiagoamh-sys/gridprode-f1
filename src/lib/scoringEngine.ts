@@ -1,11 +1,17 @@
 import {
+  AnnualPrediction2027,
   DesglosePuntos,
+  MAX_TURBOS_PER_SEASON,
+  Prediccion,
   RespuestasPrediccion,
   ResultadosOficiales,
+  Season2027Config,
+  TURBO_FIELDS,
+  TurboField,
 } from "@/types/f1";
 
 /**
- * Normaliza un campo Q1, Q2 o Q3 a un arreglo de IDs de pilotos limpios
+ * Normaliza un listado de IDs de pilotos (Top 10 de Qualy, etc.).
  */
 export function normalizeDriverList(
   val: string[] | string | null | undefined
@@ -24,35 +30,84 @@ export function normalizeDriverList(
 }
 
 /**
- * Normaliza el campo DNF a un número entero (cantidad exacta de abandonos) o null
+ * Normaliza la cantidad de DNFs estrictamente a un número entero >= 0 o null.
  */
 export function normalizeDnfCount(
-  val: number | string[] | string | null | undefined
+  val: number | string | null | undefined
 ): number | null {
   if (val === null || val === undefined || val === "") return null;
-  if (typeof val === "number" && !isNaN(val)) return val;
-  if (Array.isArray(val)) return val.filter(Boolean).length;
-  const parsed = Number(val);
-  if (!isNaN(parsed)) return parsed;
+  const parsed = typeof val === "number" ? val : Number(val);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return Math.floor(parsed);
+}
+
+/**
+ * Normaliza Safety Car a booleano estricto o null.
+ */
+export function normalizeSafetyCar(val: unknown): boolean | null {
+  if (typeof val === "boolean") return val;
+  if (val === "true" || val === "si" || val === "sí") return true;
+  if (val === "false" || val === "no") return false;
   return null;
 }
 
 /**
- * Motor de Puntajes Oficial de GridProde F1:
+ * Valida que un campo Turbo pertenezca exclusivamente a los 9 campos de Carrera.
+ */
+export function isValidTurboField(val: unknown): val is TurboField {
+  return typeof val === "string" && (TURBO_FIELDS as readonly string[]).includes(val);
+}
+
+/**
+ * Cuenta cuántos Turbos ha usado un usuario en la Temporada 2027.
+ * Permite excluir un `excludeGpId` al editar el pronóstico de esa misma fecha.
+ */
+export function countUsedTurbos2027(
+  predictions: Prediccion[],
+  excludeGpId?: string
+): number {
+  let count = 0;
+  for (const pred of predictions) {
+    if (!pred?.grand_prix_id?.endsWith("-2027")) continue;
+    if (excludeGpId && pred.grand_prix_id === excludeGpId) continue;
+    if (isValidTurboField(pred.respuestas?.turboField)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+export function getRemainingTurbos2027(
+  predictions: Prediccion[],
+  excludeGpId?: string
+): number {
+  const used = countUsedTurbos2027(predictions, excludeGpId);
+  return Math.max(0, MAX_TURBOS_PER_SEASON - used);
+}
+
+/**
+ * MOTOR DE PUNTAJES OFICIAL — TEMPORADA 2027 (Fuente Única de Verdad, 100% Idempotente)
  *
- * - Q1 (6 eliminados): 1 pt por cada piloto acertado (sin importar el orden).
- * - Q2 (6 eliminados): 1 pt por cada piloto acertado (sin importar el orden).
- * - Q3 (Grilla final 1 al 10):
- *     * 1 pt por cada piloto acertado dentro del Top 10.
- *     * +1 pt extra si acierta la posición exacta (P2 a P10).
- *     * Excepción Pole Position (P1): acertar el P1 exacto otorga +2 pts extras (1 pt Top 10 + 2 pts extras = 3 pts).
- * - Carrera Principal: P1 (3 pts), P2 (2 pts), P3 (1 pt).
- * - Carrera Sprint (si isSprint): Pole Sprint (1 pt), P1 (3 pts), P2 (2 pts), P3 (1 pt).
- * - Especiales Carrera:
- *     * Cantidad exacta de DNF (1 pt)
- *     * Escudería ganadora (1 pt)
- *     * Piloto del día / DOTD (1 pt)
- *     * Posición final exacta de Franco Colapinto (2 pts)
+ * - Qualy (máx. 11 pts):
+ *     * Top 10 (P1 a P10): 1 pt por cada piloto acertado en su posición exacta.
+ *     * +1 pt extra si acierta la Pole Position (P1 exacto de Qualy).
+ * - Carrera (máx. 17 pts base):
+ *     * P1 exacto: 5 pts
+ *     * P2 exacto: 3 pts
+ *     * P3 exacto: 2 pts
+ *     * Posición exacta de Franco Colapinto ("Posición Colapa"): 2 pts
+ *     * Cantidad exacta de DNFs (número entero): 1 pt
+ *     * Vuelta Rápida: 1 pt
+ *     * Piloto del Día (DOTD): 1 pt
+ *     * Escudería que más puntos suma en el GP: 1 pt
+ *     * Safety Car (Sí / No): 1 pt
+ * - Turbo (máx. 1 campo de Carrera por GP, 3 usos en la temporada):
+ *     * Si acierta esa predicción, duplica sus puntos (+puntos base de ese único campo).
+ * - Sprint (máx. 7 pts — solo si isSprint === true):
+ *     * Pole Position Sprint: 1 pt
+ *     * P1 Sprint exacto: 3 pts
+ *     * P2 Sprint exacto: 2 pts
+ *     * P3 Sprint exacto: 1 pt
  */
 export function calcularPuntajePrediccion(
   pred: RespuestasPrediccion,
@@ -62,69 +117,110 @@ export function calcularPuntajePrediccion(
   puntos_totales: number;
   desglose_puntos: DesglosePuntos;
 } {
-  // 1. Q1: 1 pt por cada piloto eliminado acertado (sin importar orden)
-  const predQ1 = Array.from(new Set(normalizeDriverList(pred.q1))).slice(0, 6);
-  const oficQ1 = new Set(normalizeDriverList(oficial.q1));
-  let ptsQ1 = 0;
-  for (const driverId of predQ1) {
-    if (oficQ1.has(driverId)) {
-      ptsQ1 += 1;
-    }
-  }
-
-  // 2. Q2: 1 pt por cada piloto eliminado acertado (sin importar orden)
-  const predQ2 = Array.from(new Set(normalizeDriverList(pred.q2))).slice(0, 6);
-  const oficQ2 = new Set(normalizeDriverList(oficial.q2));
-  let ptsQ2 = 0;
-  for (const driverId of predQ2) {
-    if (oficQ2.has(driverId)) {
-      ptsQ2 += 1;
-    }
-  }
-
-  // 3. Q3: Top 10 ordenado (índice 0 = P1 Pole Position, índice 9 = P10)
+  // 1. QUALY TOP 10 (máx. 11 pts)
   const predQ3 = normalizeDriverList(pred.q3).slice(0, 10);
   const oficQ3 = normalizeDriverList(oficial.q3).slice(0, 10);
-  const oficQ3Set = new Set(oficQ3);
 
-  let q3_top10 = 0;
-  let q3_exactos = 0;
-  let q3_pole_bonus = 0;
+  let qualy_exactos = 0;
+  let qualy_pole_bonus = 0;
 
-  const seenInPredQ3 = new Set<string>();
-  predQ3.forEach((driverId, index) => {
-    if (!driverId || seenInPredQ3.has(driverId)) return;
-    seenInPredQ3.add(driverId);
-
-    // 1 punto por estar dentro del Top 10 de Q3
-    if (oficQ3Set.has(driverId)) {
-      q3_top10 += 1;
-    }
-
-    // Posición exacta en la grilla del 1 al 10
-    if (oficQ3[index] && oficQ3[index] === driverId) {
-      if (index === 0) {
-        // Excepción: Acertar la Pole Position (P1) otorga 2 puntos extras
-        q3_pole_bonus += 2;
-      } else {
-        // P2 a P10: suma 1 punto extra por posición exacta
-        q3_exactos += 1;
+  for (let i = 0; i < 10; i++) {
+    const pDriver = predQ3[i];
+    const oDriver = oficQ3[i];
+    if (pDriver && oDriver && pDriver === oDriver) {
+      qualy_exactos += 1;
+      if (i === 0) {
+        qualy_pole_bonus = 1;
       }
     }
-  });
+  }
 
-  const q3_total = q3_top10 + q3_exactos + q3_pole_bonus;
+  const qualy_total = qualy_exactos + qualy_pole_bonus;
 
-  // 4. Carrera Principal: P1 (3 pts), P2 (2 pts), P3 (1 pt)
-  const carrera_p1 =
-    pred.p1 && oficial.p1 && pred.p1 === oficial.p1 ? 3 : 0;
-  const carrera_p2 =
-    pred.p2 && oficial.p2 && pred.p2 === oficial.p2 ? 2 : 0;
-  const carrera_p3 =
-    pred.p3 && oficial.p3 && pred.p3 === oficial.p3 ? 1 : 0;
-  const carrera_total = carrera_p1 + carrera_p2 + carrera_p3;
+  // 2. CARRERA PRINCIPAL (máx. 17 pts base)
+  const carrera_p1 = pred.p1 && oficial.p1 && pred.p1 === oficial.p1 ? 5 : 0;
+  const carrera_p2 = pred.p2 && oficial.p2 && pred.p2 === oficial.p2 ? 3 : 0;
+  const carrera_p3 = pred.p3 && oficial.p3 && pred.p3 === oficial.p3 ? 2 : 0;
 
-  // 5. Carrera Sprint (solo si isSprint es true)
+  const predCol =
+    pred.posicion_colapinto !== null && pred.posicion_colapinto !== undefined
+      ? Number(pred.posicion_colapinto)
+      : null;
+  const oficCol =
+    oficial.posicion_colapinto !== null &&
+    oficial.posicion_colapinto !== undefined
+      ? Number(oficial.posicion_colapinto)
+      : null;
+  const posicion_colapinto =
+    predCol !== null &&
+    oficCol !== null &&
+    Number.isFinite(predCol) &&
+    Number.isFinite(oficCol) &&
+    predCol === oficCol
+      ? 2
+      : 0;
+
+  const predDnf = normalizeDnfCount(pred.dnfCount ?? pred.dnf);
+  const oficDnf = normalizeDnfCount(oficial.dnfCount ?? oficial.dnf);
+  const dnfCount =
+    predDnf !== null && oficDnf !== null && predDnf === oficDnf ? 1 : 0;
+
+  const vuelta_rapida =
+    pred.vuelta_rapida &&
+    oficial.vuelta_rapida &&
+    pred.vuelta_rapida === oficial.vuelta_rapida
+      ? 1
+      : 0;
+
+  const piloto_del_dia =
+    pred.piloto_del_dia &&
+    oficial.piloto_del_dia &&
+    pred.piloto_del_dia === oficial.piloto_del_dia
+      ? 1
+      : 0;
+
+  const escuderia =
+    pred.escuderia && oficial.escuderia && pred.escuderia === oficial.escuderia
+      ? 1
+      : 0;
+
+  const predSc = normalizeSafetyCar(pred.safetyCar);
+  const oficSc = normalizeSafetyCar(oficial.safetyCar);
+  const safetyCar =
+    predSc !== null && oficSc !== null && predSc === oficSc ? 1 : 0;
+
+  const carrera_base_total =
+    carrera_p1 +
+    carrera_p2 +
+    carrera_p3 +
+    posicion_colapinto +
+    dnfCount +
+    vuelta_rapida +
+    piloto_del_dia +
+    escuderia +
+    safetyCar;
+
+  // 3. TURBO (duplica únicamente el campo de Carrera elegido)
+  const turbo_field: TurboField | null = isValidTurboField(pred.turboField)
+    ? pred.turboField
+    : null;
+
+  const raceFieldPoints: Record<TurboField, number> = {
+    p1: carrera_p1,
+    p2: carrera_p2,
+    p3: carrera_p3,
+    colapa: posicion_colapinto,
+    dnfCount,
+    vueltaRapida: vuelta_rapida,
+    dotd: piloto_del_dia,
+    escuderiaTop: escuderia,
+    safetyCar,
+  };
+
+  const turbo_bonus = turbo_field ? raceFieldPoints[turbo_field] : 0;
+  const carrera_total = carrera_base_total + turbo_bonus;
+
+  // 4. SPRINT (máx. 7 pts — solo si isSprint === true)
   let sprint_pole = 0;
   let sprint_p1 = 0;
   let sprint_p2 = 0;
@@ -150,79 +246,71 @@ export function calcularPuntajePrediccion(
         ? 1
         : 0;
   }
+
   const sprint_total = sprint_pole + sprint_p1 + sprint_p2 + sprint_p3;
 
-  // 6. Especiales Carrera:
-  // - Cantidad exacta de DNF: 1 pt
-  const predDnf = normalizeDnfCount(pred.dnf);
-  const oficDnf = normalizeDnfCount(oficial.dnf);
-  const dnf =
-    predDnf !== null && oficDnf !== null && predDnf === oficDnf ? 1 : 0;
-
-  // - Escudería ganadora: 1 pt
-  const escuderia =
-    pred.escuderia && oficial.escuderia && pred.escuderia === oficial.escuderia
-      ? 1
-      : 0;
-
-  // - Piloto del día (DOTD): 1 pt
-  const piloto_del_dia =
-    pred.piloto_del_dia &&
-    oficial.piloto_del_dia &&
-    pred.piloto_del_dia === oficial.piloto_del_dia
-      ? 1
-      : 0;
-
-  // - Posición final exacta de Franco Colapinto: 2 pts
-  const predCol =
-    pred.posicion_colapinto !== null && pred.posicion_colapinto !== undefined
-      ? Number(pred.posicion_colapinto)
-      : null;
-  const oficCol =
-    oficial.posicion_colapinto !== null &&
-    oficial.posicion_colapinto !== undefined
-      ? Number(oficial.posicion_colapinto)
-      : null;
-  const posicion_colapinto =
-    predCol !== null &&
-    oficCol !== null &&
-    !isNaN(predCol) &&
-    !isNaN(oficCol) &&
-    predCol === oficCol
-      ? 2
-      : 0;
-
-  const especiales_total =
-    dnf + escuderia + piloto_del_dia + posicion_colapinto;
-
   const desglose_puntos: DesglosePuntos = {
-    q1: ptsQ1,
-    q2: ptsQ2,
-    q3_top10,
-    q3_exactos,
-    q3_pole_bonus,
-    q3_total,
+    qualy_exactos,
+    qualy_pole_bonus,
+    qualy_total,
     carrera_p1,
     carrera_p2,
     carrera_p3,
+    posicion_colapinto,
+    dnfCount,
+    vuelta_rapida,
+    piloto_del_dia,
+    escuderia,
+    safetyCar,
+    carrera_base_total,
+    turbo_field,
+    turbo_bonus,
     carrera_total,
     sprint_pole,
     sprint_p1,
     sprint_p2,
     sprint_p3,
     sprint_total,
-    dnf,
-    escuderia,
-    piloto_del_dia,
-    posicion_colapinto,
-    especiales_total,
+    bonus_vuelta_rapida: 0,
   };
 
-  const puntos_totales =
-    ptsQ1 + ptsQ2 + q3_total + carrera_total + sprint_total + especiales_total;
+  const puntos_totales = qualy_total + carrera_total + sprint_total;
 
   return {
     puntos_totales,
     desglose_puntos,
+  };
+}
+
+/**
+ * Calcula los puntos de las Predicciones Anuales 2027 (25 pts Piloto + 25 pts Constructores = máx. 50 pts).
+ */
+export function calcularPuntajeAnual2027(
+  pred: AnnualPrediction2027 | null | undefined,
+  config: Season2027Config | null | undefined
+): {
+  pilotoPts: number;
+  escuderiaPts: number;
+  total: number;
+} {
+  if (!pred || !config) {
+    return { pilotoPts: 0, escuderiaPts: 0, total: 0 };
+  }
+  const pilotoPts =
+    pred.pilotoCampeon &&
+    config.pilotoCampeonOficial &&
+    pred.pilotoCampeon === config.pilotoCampeonOficial
+      ? 25
+      : 0;
+  const escuderiaPts =
+    pred.escuderiaCampeona &&
+    config.escuderiaCampeonaOficial &&
+    pred.escuderiaCampeona === config.escuderiaCampeonaOficial
+      ? 25
+      : 0;
+  return {
+    pilotoPts,
+    escuderiaPts,
+    total: pilotoPts + escuderiaPts,
   };
 }

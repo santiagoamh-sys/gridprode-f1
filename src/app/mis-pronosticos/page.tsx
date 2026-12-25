@@ -1,8 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import React, { useEffect, useState, useMemo } from "react";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { SprintBadgeIcon } from "@/components/SprintBadgeIcon";
 import { GlassButton } from "@/components/GlassButton";
@@ -11,11 +9,26 @@ import { getCircuitImageUrl } from "@/data/f1InitialData";
 import { Navbar } from "@/components/Navbar";
 import { useAuth } from "@/context/AuthContext";
 import { useF1Data } from "@/context/F1DataContext";
-import { getPrediccionesPorUsuario } from "@/lib/firebase/f1Service";
-import { Prediccion, DesglosePuntos } from "@/types/f1";
 import {
-  normalizeDriverList,
+  getAnnualPrediction2027,
+  getPrediccionesPorUsuario,
+  getSeason2027Config,
+  saveAnnualPrediction2027,
+} from "@/lib/firebase/f1Service";
+import {
+  AnnualPrediction2027,
+  DesglosePuntos,
+  MAX_TURBOS_PER_SEASON,
+  Prediccion,
+  Season2027Config,
+  TURBO_FIELD_LABELS,
+} from "@/types/f1";
+import {
+  calcularPuntajeAnual2027,
+  countUsedTurbos2027,
   normalizeDnfCount,
+  normalizeDriverList,
+  normalizeSafetyCar,
 } from "@/lib/scoringEngine";
 import {
   Ticket,
@@ -28,6 +41,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Lock,
+  Save,
+  Car,
+  Timer,
 } from "lucide-react";
 
 export default function MisPronosticosPage() {
@@ -45,17 +62,34 @@ export default function MisPronosticosPage() {
 
 function MisPronosticosContent() {
   const { user } = useAuth();
-  const { allGrandPrixList, getPiloto, getEscuderia } = useF1Data();
+  const { allGrandPrixList, pilotos, escuderias, getPiloto, getEscuderia } =
+    useF1Data();
   const [predicciones, setPredicciones] = useState<Prediccion[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Predicción Anual 2027
+  const [seasonCfg, setSeasonCfg] = useState<Season2027Config>({});
+  const [annualPred, setAnnualPred] = useState<AnnualPrediction2027 | null>(null);
+  const [annualDriver, setAnnualDriver] = useState<string>("");
+  const [annualTeam, setAnnualTeam] = useState<string>("");
+  const [savingAnnual, setSavingAnnual] = useState(false);
+  const [annualSavedMsg, setAnnualSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
     const load = async () => {
       try {
         setLoading(true);
-        const list = await getPrediccionesPorUsuario(user.uid);
-        setPredicciones(list);
+        const [list, annual, cfg] = await Promise.all([
+          getPrediccionesPorUsuario(user.uid),
+          getAnnualPrediction2027(user.uid),
+          getSeason2027Config(),
+        ]);
+        setPredicciones(list.filter((p) => p.grand_prix_id?.endsWith("-2027")));
+        setAnnualPred(annual);
+        setSeasonCfg(cfg);
+        setAnnualDriver(annual?.pilotoCampeon || "");
+        setAnnualTeam(annual?.escuderiaCampeona || "");
       } catch (err) {
         console.error("Error al cargar mis pronósticos:", err);
       } finally {
@@ -64,6 +98,60 @@ function MisPronosticosContent() {
     };
     load();
   }, [user]);
+
+  const turbosUsed = useMemo(
+    () => countUsedTurbos2027(predicciones),
+    [predicciones]
+  );
+  const turbosRemaining = Math.max(0, MAX_TURBOS_PER_SEASON - turbosUsed);
+
+  // Bloqueo de Predicciones Anuales: cerrado si Ronda 1 ya cerró (qualyStartTime - 60m) o toggle manual en Admin
+  const round1Gp = useMemo(
+    () =>
+      allGrandPrixList.find((g) => g.ronda === 1) || allGrandPrixList[0] || null,
+    [allGrandPrixList]
+  );
+
+  const isAnnualLocked = useMemo(() => {
+    if (typeof seasonCfg.annualPredictionsLocked === "boolean") {
+      return seasonCfg.annualPredictionsLocked;
+    }
+    if (!round1Gp) return false;
+    if (round1Gp.estado === "finalizado") return true;
+    const r1Ms = new Date(round1Gp.qualyStartTime).getTime();
+    if (isNaN(r1Ms)) return false;
+    return Date.now() >= r1Ms - 60 * 60 * 1000;
+  }, [seasonCfg.annualPredictionsLocked, round1Gp]);
+
+  const annualScore = useMemo(
+    () => calcularPuntajeAnual2027(annualPred, seasonCfg),
+    [annualPred, seasonCfg]
+  );
+
+  const handleSaveAnnual = async () => {
+    if (!user || isAnnualLocked) return;
+    try {
+      setSavingAnnual(true);
+      setAnnualSavedMsg(null);
+      const saved = await saveAnnualPrediction2027(
+        user.uid,
+        annualDriver || null,
+        annualTeam || null
+      );
+      setAnnualPred(saved);
+      setAnnualSavedMsg("¡Predicción Anual 2027 guardada!");
+      setTimeout(() => setAnnualSavedMsg(null), 3500);
+    } catch (err) {
+      console.error("Error al guardar predicción anual:", err);
+    } finally {
+      setSavingAnnual(false);
+    }
+  };
+
+  const sortedPilotos = useMemo(
+    () => [...pilotos].sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    [pilotos]
+  );
 
   return (
     <div className="space-y-6">
@@ -81,9 +169,13 @@ function MisPronosticosContent() {
               <span className="text-[10px] font-black uppercase bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 px-2 py-0.5 rounded-full">
                 Temporada 2027
               </span>
+              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase bg-amber-400/15 border border-amber-400/35 text-amber-300 px-2.5 py-0.5 rounded-full tabular-nums">
+                <Zap className="w-3 h-3 fill-current" />
+                Turbos: {turbosRemaining}/{MAX_TURBOS_PER_SEASON}
+              </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Tickets guardados y desglose de puntos obtenidos en cada Gran Premio.
+              Tickets guardados, Turbos 2027 y predicciones de Campeones del Año.
             </p>
           </div>
         </div>
@@ -94,11 +186,113 @@ function MisPronosticosContent() {
         </GlassButton>
       </div>
 
+      {/* ==================== PREDICCIÓN DE TEMPORADA 2027 (+50 PTS) ==================== */}
+      <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-5 sm:p-6 shadow-xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#232A38] pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/35 flex items-center justify-center text-amber-300 shrink-0">
+              <Trophy className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-black text-white">
+                Predicción de Temporada 2027 (25 pts c/u = 50 pts)
+              </h2>
+              <p className="text-xs text-slate-400">
+                Elegí antes del cierre de la Ronda 1 quién ganará el Mundial de Pilotos y el de Constructores.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {isAnnualLocked ? (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase px-3 py-1 rounded-full bg-[#0B0D12] border border-[#232A38] text-slate-400">
+                <Lock className="w-3.5 h-3.5 text-[#E10600]" />
+                Cerrado
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+                Abierto hasta R1
+              </span>
+            )}
+            {(seasonCfg.pilotoCampeonOficial || seasonCfg.escuderiaCampeonaOficial) && (
+              <span className="font-mono text-xs font-black px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 tabular-nums">
+                +{annualScore.total} pts
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-black uppercase tracking-wider text-[#38BDF8]">
+              Piloto Campeón 2027 (25 pts)
+            </label>
+            <select
+              disabled={isAnnualLocked}
+              value={annualDriver}
+              onChange={(e) => setAnnualDriver(e.target.value)}
+              className="w-full bg-[#0B0D12] border border-[#232A38] rounded-xl px-3.5 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-[#38BDF8] disabled:opacity-60"
+            >
+              <option value="">-- Seleccionar Piloto Campeón --</option>
+              {sortedPilotos.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombre} ({p.id})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-black uppercase tracking-wider text-[#38BDF8]">
+              Escudería Campeona de Constructores 2027 (25 pts)
+            </label>
+            <select
+              disabled={isAnnualLocked}
+              value={annualTeam}
+              onChange={(e) => setAnnualTeam(e.target.value)}
+              className="w-full bg-[#0B0D12] border border-[#232A38] rounded-xl px-3.5 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-[#38BDF8] disabled:opacity-60"
+            >
+              <option value="">-- Seleccionar Escudería Campeona --</option>
+              {escuderias.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {!isAnnualLocked && (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span className="text-xs font-bold text-emerald-400">
+              {annualSavedMsg || ""}
+            </span>
+            <GlassButton
+              type="button"
+              variant="emerald"
+              size="sm"
+              disabled={savingAnnual || (!annualDriver && !annualTeam)}
+              onClick={handleSaveAnnual}
+            >
+              {savingAnnual ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {savingAnnual ? "Guardando..." : "Guardar Predicción Anual"}
+              </span>
+            </GlassButton>
+          </div>
+        )}
+      </div>
+
+      {/* ==================== LISTADO DE TICKETS POR GP ==================== */}
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-400">
+        <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
           <Loader2 className="w-7 h-7 animate-spin text-emerald-400" />
           <p className="text-xs font-semibold">
-            Consultando tus tickets en Firestore...
+            Consultando tus tickets 2027 en Firestore...
           </p>
         </div>
       ) : predicciones.length === 0 ? (
@@ -107,31 +301,27 @@ function MisPronosticosContent() {
             <Calendar className="w-5 h-5" />
           </div>
           <h3 className="text-base font-black text-white">
-            Aún no tenés pronósticos registrados en 2027
+            Aún no tenés pronósticos de GP registrados en 2027
           </h3>
           <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Entrá al Inicio para elegir el próximo Gran Premio y completar tu pronóstico antes del cierre.
+            Entrá al Inicio para elegir el próximo Gran Premio y completar tu tarjeta antes del cierre.
           </p>
           <GlassButton variant="emerald" size="md" href="/inicio">
             <span>Cargar Mi Pronóstico</span>
           </GlassButton>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {predicciones.map((pred) => {
-            const gp = allGrandPrixList.find(
-              (g) => g.id === pred.grand_prix_id
-            );
+            const gp = allGrandPrixList.find((g) => g.id === pred.grand_prix_id);
             const r = pred.respuestas || {};
-            const q1List = normalizeDriverList(r.q1);
-            const q2List = normalizeDriverList(r.q2);
-            const q3List = normalizeDriverList(r.q3);
-            const dnfCount = normalizeDnfCount(r.dnf);
-            const escuderiaGanadora = getEscuderia(r.escuderia);
+            const q3List = normalizeDriverList(r.q3).slice(0, 10);
+            const dnfCount = normalizeDnfCount(r.dnfCount ?? r.dnf);
+            const scVal = normalizeSafetyCar(r.safetyCar);
+            const escuderiaTop = getEscuderia(r.escuderia);
             const pilotoDotd = getPiloto(r.piloto_del_dia);
-            const desglose = pred.desglose_puntos as
-              | DesglosePuntos
-              | undefined;
+            const pilotoVr = getPiloto(r.vuelta_rapida);
+            const desglose = pred.desglose_puntos as DesglosePuntos | undefined;
             const tienePuntaje = typeof pred.puntos_totales === "number";
 
             return (
@@ -139,7 +329,7 @@ function MisPronosticosContent() {
                 key={pred.id}
                 className="rounded-2xl bg-[#141820] border border-[#232A38] overflow-hidden shadow-xl"
               >
-                {/* Encabezado del Ticket con marca de agua SVG de la pista */}
+                {/* Encabezado con marca de agua SVG */}
                 <div className="relative overflow-hidden bg-[#0B0D12]/80 border-b border-[#232A38] px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   {gp && (
                     <div
@@ -165,6 +355,12 @@ function MisPronosticosContent() {
                           <CheckCircle2 className="w-3 h-3" />
                           CARGADO
                         </span>
+                        {r.turboField && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase bg-amber-400/15 text-amber-300 border border-amber-400/35 px-2 py-0.5 rounded-full">
+                            <Zap className="w-3 h-3 fill-current" />
+                            Turbo: {TURBO_FIELD_LABELS[r.turboField]}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-slate-400 mt-0.5">
                         {gp?.circuito || ""}
@@ -172,296 +368,144 @@ function MisPronosticosContent() {
                     </div>
                   </div>
 
-                  {/* Puntaje del Ticket */}
-                  <div className="flex items-center gap-3 self-start sm:self-auto">
+                  <div className="relative z-10 flex items-center gap-3 self-start sm:self-auto">
                     {tienePuntaje ? (
-                      <div className="flex items-center gap-2.5 bg-amber-500/10 border border-amber-500/40 px-4 py-2 rounded-xl">
+                      <div className="flex items-center gap-2.5 bg-amber-400/10 border border-amber-400/35 px-4 py-2 rounded-xl">
                         <Trophy className="w-4 h-4 text-amber-400" />
                         <div>
                           <p className="text-[10px] uppercase font-bold text-amber-300/80">
-                            Puntaje Obtenido
+                            Puntaje GP
                           </p>
-                          <p className="text-lg font-black font-mono text-amber-400 leading-none">
+                          <p className="text-lg font-black font-mono tabular-nums text-amber-300 leading-none">
                             {pred.puntos_totales} pts
                           </p>
                         </div>
                       </div>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl bg-[#1F1F27] border border-[#2D2D38] text-emerald-400">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl bg-[#141820] border border-[#232A38] text-emerald-400">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        Ticket Guardado (Pendiente de Resultados)
+                        Pendiente de Resultados
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* Desglose de puntos si ya fue evaluado */}
+                {/* Desglose 2027 si ya fue evaluado */}
                 {desglose && (
-                  <div className="bg-black/30 border-b border-[#2D2D38] px-6 py-3 flex flex-wrap items-center gap-3 text-xs">
-                    <span className="font-black text-amber-400 uppercase tracking-wider text-[11px]">
-                      Desglose Oficial:
+                  <div className="bg-[#0B0D12]/60 border-b border-[#232A38] px-5 py-3 flex flex-wrap items-center gap-2.5 text-xs tabular-nums">
+                    <span className="font-black text-[#38BDF8] uppercase tracking-wider text-[10px]">
+                      Desglose 2027:
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-[#15151E] border border-[#2D2D38]">
-                      Q1: <strong className="text-white">{desglose.q1} pts</strong>
+                    <span className="px-2.5 py-1 rounded-lg bg-[#141820] border border-[#232A38]">
+                      Qualy: <strong className="text-white">{desglose.qualy_total ?? 0}</strong>
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-[#15151E] border border-[#2D2D38]">
-                      Q2: <strong className="text-white">{desglose.q2} pts</strong>
+                    <span className="px-2.5 py-1 rounded-lg bg-[#141820] border border-[#232A38]">
+                      Carrera: <strong className="text-white">{desglose.carrera_base_total ?? 0}</strong>
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-[#15151E] border border-[#2D2D38]">
-                      Q3:{" "}
-                      <strong className="text-white">
-                        {desglose.q3_total} pts
-                      </strong>
-                    </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-[#15151E] border border-[#2D2D38]">
-                      Podio Carrera:{" "}
-                      <strong className="text-white">
-                        {desglose.carrera_total} pts
-                      </strong>
-                    </span>
-                    {gp?.isSprint && (
-                      <span className="px-2.5 py-1 rounded-lg bg-[#15151E] border border-amber-500/30 text-amber-300">
-                        Sprint:{" "}
-                        <strong className="text-white">
-                          {desglose.sprint_total} pts
-                        </strong>
+                    {desglose.turbo_field && (
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-400/10 border border-amber-400/35 text-amber-300">
+                        ⚡ Turbo: <strong>+{desglose.turbo_bonus ?? 0}</strong>
                       </span>
                     )}
-                    <span className="px-2.5 py-1 rounded-lg bg-[#15151E] border border-[#2D2D38]">
-                      Especiales:{" "}
-                      <strong className="text-white">
-                        {desglose.especiales_total} pts
-                      </strong>
-                    </span>
+                    {gp?.isSprint && (
+                      <span className="px-2.5 py-1 rounded-lg bg-[#141820] border border-amber-400/30 text-amber-300">
+                        Sprint: <strong className="text-white">{desglose.sprint_total ?? 0}</strong>
+                      </span>
+                    )}
+                    {(pred.bonus_vuelta_rapida ?? 0) > 0 && (
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+                        Extras VR: <strong>+{pred.bonus_vuelta_rapida}</strong>
+                      </span>
+                    )}
                   </div>
                 )}
 
-                {/* Contenido de solo lectura */}
-                <div className="p-6 space-y-6">
-                  {/* 1. Podio Carrera Principal */}
+                {/* Resumen de elecciones */}
+                <div className="p-5 sm:p-6 space-y-5">
+                  {/* Qualy Top 10 */}
                   <div>
-                    <h3 className="text-xs font-black uppercase tracking-wider text-[#E10600] mb-3">
-                      Podio Carrera Principal (P1 • P2 • P3)
+                    <h3 className="text-[11px] font-black uppercase tracking-wider text-[#38BDF8] mb-2">
+                      Qualy Top 10 (1 pt c/u + 1 pt Pole)
                     </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                      {(
-                        [
-                          { label: "🥇 P1 Ganador (3 pts)", id: r.p1 },
-                          { label: "🥈 P2 Segundo (2 pts)", id: r.p2 },
-                          { label: "🥉 P3 Tercero (1 pt)", id: r.p3 },
-                        ] as const
-                      ).map((slot, i) => {
-                        const pil = getPiloto(slot.id);
-                        const esc = getEscuderia(pil?.escuderia_id);
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      {q3List.map((id, idx) => {
+                        const p = getPiloto(id);
                         return (
                           <div
-                            key={i}
-                            style={{
-                              borderColor: esc?.color_hex || "#2D2D38",
-                            }}
-                            className="rounded-xl bg-[#15151E] border-2 p-3.5 flex items-center gap-3"
+                            key={`${id}-${idx}`}
+                            className="px-2.5 py-2 rounded-xl bg-[#0B0D12] border border-[#232A38] flex items-center justify-between text-xs"
                           >
-                            {pil?.foto_url && (
-                              <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-[#1F1F27] shrink-0">
-                                <Image
-                                  src={pil.foto_url}
-                                  alt={pil.nombre}
-                                  fill
-                                  sizes="48px"
-                                  className="object-contain object-bottom"
-                                />
-                              </div>
-                            )}
-                            <div className="min-w-0">
-                              <p className="text-[10px] font-bold uppercase text-[#8E8E93]">
-                                {slot.label}
-                              </p>
-                              <p className="text-sm font-black text-white truncate">
-                                {pil?.nombre || slot.id || "—"}
-                              </p>
-                              <p className="text-[11px] text-[#8E8E93] truncate">
-                                {esc?.nombre || ""}
-                              </p>
-                            </div>
+                            <span
+                              className={`font-mono font-black ${
+                                idx === 0 ? "text-amber-400" : "text-[#38BDF8]"
+                              }`}
+                            >
+                              {idx === 0 ? "POLE" : `P${idx + 1}`}
+                            </span>
+                            <span className="font-bold text-white truncate ml-2">
+                              {p?.id || id}
+                            </span>
                           </div>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* 2. Clasificación: Q3 (1 al 10), Q2 (6) y Q1 (6) */}
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    {/* Grilla Q3 */}
-                    <div className="lg:col-span-2 rounded-xl bg-[#15151E] border border-[#2D2D38] p-4">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-white mb-3">
-                        Grilla Final Q3 (Posiciones 1 al 10)
-                      </h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {q3List.map((driverId, idx) => {
-                          const pil = getPiloto(driverId);
-                          const esc = getEscuderia(pil?.escuderia_id);
-                          return (
-                            <div
-                              key={idx}
-                              style={{
-                                borderLeftColor: esc?.color_hex || "#E10600",
-                              }}
-                              className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#1F1F27] border border-[#2D2D38] border-l-4"
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <span
-                                  className={`font-mono text-xs font-black px-2 py-0.5 rounded ${
-                                    idx === 0
-                                      ? "bg-amber-500 text-black"
-                                      : "bg-[#15151E] text-white"
-                                  }`}
-                                >
-                                  P{idx + 1}
-                                </span>
-                                <span className="text-xs font-bold text-white truncate">
-                                  {pil?.nombre || driverId}
-                                </span>
-                              </div>
-                              <span className="text-[10px] font-mono text-[#8E8E93]">
-                                {pil?.escuderia_id}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Eliminados Q1 y Q2 */}
-                    <div className="space-y-4">
-                      <div className="rounded-xl bg-[#15151E] border border-[#2D2D38] p-4">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-[#8E8E93] mb-2.5">
-                          Eliminados en Q2 (6 Pilotos)
-                        </h4>
-                        <div className="flex flex-wrap gap-1.5">
-                          {q2List.map((id) => {
-                            const pil = getPiloto(id);
-                            return (
-                              <span
-                                key={id}
-                                className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[#1F1F27] border border-[#2D2D38] text-white"
-                              >
-                                {pil?.nombre || id}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="rounded-xl bg-[#15151E] border border-[#2D2D38] p-4">
-                        <h4 className="text-xs font-black uppercase tracking-wider text-[#8E8E93] mb-2.5">
-                          Eliminados en Q1 (6 Pilotos)
-                        </h4>
-                        <div className="flex flex-wrap gap-1.5">
-                          {q1List.map((id) => {
-                            const pil = getPiloto(id);
-                            return (
-                              <span
-                                key={id}
-                                className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[#1F1F27] border border-[#2D2D38] text-white"
-                              >
-                                {pil?.nombre || id}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 3. Especiales de Carrera y Sprint */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="rounded-xl bg-[#15151E] border border-[#2D2D38] p-3.5">
-                      <p className="text-[10px] font-bold uppercase text-[#8E8E93] flex items-center gap-1">
-                        <AlertTriangle className="w-3 h-3 text-[#E10600]" />{" "}
-                        Cantidad DNF
-                      </p>
-                      <p className="text-base font-black font-mono text-white mt-1">
-                        {dnfCount !== null ? `${dnfCount} Abandonos` : "—"}
+                  {/* Carrera */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="p-3 rounded-xl bg-[#0B0D12] border border-[#232A38]">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                        Podio (5 / 3 / 2)
+                      </span>
+                      <p className="font-black text-white font-mono mt-1">
+                        {r.p1 || "—"} / {r.p2 || "—"} / {r.p3 || "—"}
                       </p>
                     </div>
-
-                    <div className="rounded-xl bg-[#15151E] border border-[#2D2D38] p-3.5">
-                      <p className="text-[10px] font-bold uppercase text-[#8E8E93] flex items-center gap-1">
-                        <Shield className="w-3 h-3 text-[#E10600]" /> Escudería
-                        Ganadora
-                      </p>
-                      <p className="text-sm font-black text-white mt-1 truncate">
-                        {escuderiaGanadora?.nombre || r.escuderia || "—"}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl bg-[#15151E] border border-[#2D2D38] p-3.5">
-                      <p className="text-[10px] font-bold uppercase text-[#8E8E93] flex items-center gap-1">
-                        <Flame className="w-3 h-3 text-[#E10600]" /> Piloto del
-                        Día (DOTD)
-                      </p>
-                      <p className="text-sm font-black text-white mt-1 truncate">
-                        {pilotoDotd?.nombre || r.piloto_del_dia || "—"}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl bg-[#15151E] border border-amber-500/30 p-3.5">
-                      <p className="text-[10px] font-bold uppercase text-amber-300">
-                        🇦🇷 Posición Colapinto
-                      </p>
-                      <p className="text-base font-black font-mono text-amber-400 mt-1">
+                    <div className="p-3 rounded-xl bg-[#0B0D12] border border-[#232A38]">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                        Colapa (2) &bull; DNFs (1)
+                      </span>
+                      <p className="font-black text-white font-mono mt-1">
                         {r.posicion_colapinto === 0
-                          ? "DNF (Abandono)"
+                          ? "DNF"
                           : r.posicion_colapinto
                           ? `P${r.posicion_colapinto}`
-                          : "—"}
+                          : "—"}{" "}
+                        &bull; {dnfCount !== null ? `${dnfCount} DNF` : "—"}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#0B0D12] border border-[#232A38]">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                        <Timer className="w-3 h-3 text-purple-400" />
+                        VR &bull; <Flame className="w-3 h-3 text-amber-400" /> DOTD
+                      </span>
+                      <p className="font-black text-white font-mono mt-1">
+                        {pilotoVr?.id || "—"} &bull; {pilotoDotd?.id || "—"}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#0B0D12] border border-[#232A38]">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                        <Shield className="w-3 h-3 text-[#38BDF8]" />
+                        Team &bull; <Car className="w-3 h-3 text-amber-400" /> SC
+                      </span>
+                      <p className="font-black text-white font-mono mt-1 truncate">
+                        {escuderiaTop?.id || "—"} &bull;{" "}
+                        {scVal === true ? "SC: Sí" : scVal === false ? "SC: No" : "—"}
                       </p>
                     </div>
                   </div>
 
-                  {/* Si es Sprint */}
+                  {/* Sprint si aplica */}
                   {gp?.isSprint && (
-                    <div className="rounded-xl bg-amber-950/15 border border-amber-500/30 p-4">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5 mb-3">
-                        <Zap className="w-3.5 h-3.5 fill-amber-300" />{" "}
-                        Selecciones Carrera Sprint
-                      </h4>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                        <div className="bg-[#15151E] border border-[#2D2D38] p-2.5 rounded-lg">
-                          <span className="text-[#8E8E93] block text-[10px] uppercase">
-                            Pole Sprint (1 pt)
-                          </span>
-                          <span className="font-black text-white">
-                            {getPiloto(r.sprintPole)?.nombre ||
-                              r.sprintPole ||
-                              "—"}
-                          </span>
-                        </div>
-                        <div className="bg-[#15151E] border border-[#2D2D38] p-2.5 rounded-lg">
-                          <span className="text-[#8E8E93] block text-[10px] uppercase">
-                            Sprint P1 (3 pts)
-                          </span>
-                          <span className="font-black text-white">
-                            {getPiloto(r.sprintP1)?.nombre || r.sprintP1 || "—"}
-                          </span>
-                        </div>
-                        <div className="bg-[#15151E] border border-[#2D2D38] p-2.5 rounded-lg">
-                          <span className="text-[#8E8E93] block text-[10px] uppercase">
-                            Sprint P2 (2 pts)
-                          </span>
-                          <span className="font-black text-white">
-                            {getPiloto(r.sprintP2)?.nombre || r.sprintP2 || "—"}
-                          </span>
-                        </div>
-                        <div className="bg-[#15151E] border border-[#2D2D38] p-2.5 rounded-lg">
-                          <span className="text-[#8E8E93] block text-[10px] uppercase">
-                            Sprint P3 (1 pt)
-                          </span>
-                          <span className="font-black text-white">
-                            {getPiloto(r.sprintP3)?.nombre || r.sprintP3 || "—"}
-                          </span>
-                        </div>
-                      </div>
+                    <div className="p-3 rounded-xl bg-amber-400/5 border border-amber-400/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-black uppercase text-amber-300 flex items-center gap-1.5">
+                        <SprintBadgeIcon />
+                        Sprint (1 / 3 / 2 / 1)
+                      </span>
+                      <span className="font-mono font-bold text-white">
+                        Pole: {r.sprintPole || "—"} &bull; Podio: {r.sprintP1 || "—"} /{" "}
+                        {r.sprintP2 || "—"} / {r.sprintP3 || "—"}
+                      </span>
                     </div>
                   )}
                 </div>

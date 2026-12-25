@@ -48,10 +48,8 @@ export const GrandPrixCard: React.FC<GrandPrixCardProps> = ({ gp }) => {
     (diffMin !== null && diffMin < 60);
 
   const res = gp.resultados_oficiales;
-  const q1Arr = normalizeDriverList(res.q1);
-  const q2Arr = normalizeDriverList(res.q2);
   const q3Arr = normalizeDriverList(res.q3);
-  const dnfVal = normalizeDnfCount(res.dnf);
+  const dnfVal = normalizeDnfCount(res.dnfCount ?? res.dnf);
 
   return (
     <div className="relative overflow-hidden rounded-2xl bg-[#141820] border border-[#232A38] p-5 sm:p-6 flex flex-col justify-between hover:border-emerald-500/35 transition-all shadow-xl">
@@ -130,16 +128,9 @@ export const GrandPrixCard: React.FC<GrandPrixCardProps> = ({ gp }) => {
             <div className="mt-2 p-3 rounded-xl bg-[#15151E] border border-[#2D2D38] text-[11px] space-y-2 text-zinc-300">
               <div className="space-y-1">
                 <div>
-                  <span className="text-[#8E8E93]">Pole / Top 3 Q3:</span>{" "}
+                  <span className="text-[#8E8E93]">Qualy Top 10:</span>{" "}
                   <span className="font-mono text-white">
                     {q3Arr.length > 0 ? q3Arr.slice(0, 3).join(", ") + "..." : "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[#8E8E93]">Eliminados Q1 / Q2:</span>{" "}
-                  <span className="font-mono text-white">
-                    {q1Arr.length > 0 ? `${q1Arr.length} pil.` : "—"} /{" "}
-                    {q2Arr.length > 0 ? `${q2Arr.length} pil.` : "—"}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-2 gap-y-1 pt-1">
@@ -147,6 +138,12 @@ export const GrandPrixCard: React.FC<GrandPrixCardProps> = ({ gp }) => {
                     <span className="text-[#8E8E93]">Podio Carrera:</span>{" "}
                     <span className="font-mono text-white">
                       {res.p1 || "—"} / {res.p2 || "—"} / {res.p3 || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#8E8E93]">Vuelta Rápida:</span>{" "}
+                    <span className="font-mono text-white">
+                      {res.vuelta_rapida || "—"}
                     </span>
                   </div>
                   <div>
@@ -162,9 +159,15 @@ export const GrandPrixCard: React.FC<GrandPrixCardProps> = ({ gp }) => {
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#8E8E93]">Escudería:</span>{" "}
+                    <span className="text-[#8E8E93]">Escudería Top:</span>{" "}
                     <span className="font-mono text-white">
                       {res.escuderia || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[#8E8E93]">Safety Car:</span>{" "}
+                    <span className="font-mono text-white">
+                      {res.safetyCar === true ? "Sí" : res.safetyCar === false ? "No" : "—"}
                     </span>
                   </div>
                   <div className="col-span-2">

@@ -90,7 +90,22 @@ export async function processRaceBadgesBatch(
         p1: officialResults.p1 ?? null,
         p2: officialResults.p2 ?? null,
         p3: officialResults.p3 ?? null,
-        dnf: officialResults.dnf ?? null,
+        dnfCount:
+          typeof officialResults.dnfCount === "number"
+            ? officialResults.dnfCount
+            : typeof officialResults.dnf === "number"
+            ? officialResults.dnf
+            : null,
+        dnf:
+          typeof officialResults.dnfCount === "number"
+            ? officialResults.dnfCount
+            : typeof officialResults.dnf === "number"
+            ? officialResults.dnf
+            : null,
+        safetyCar:
+          typeof officialResults.safetyCar === "boolean"
+            ? officialResults.safetyCar
+            : targetGpExisting.resultados_oficiales?.safetyCar ?? null,
         dnf_drivers:
           officialResults.dnf_drivers ??
           officialResults.dnfDrivers ??

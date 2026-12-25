@@ -1,8 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
 import { usePredictionWizard } from "@/context/PredictionWizardContext";
 import { useF1Data } from "@/context/F1DataContext";
 import { DriverGrid, DriverBadgeInfo } from "./DriverGrid";
@@ -10,6 +8,7 @@ import { CircuitTrackSilhouette } from "./CircuitTrackSilhouette";
 import { SprintBadgeIcon } from "./SprintBadgeIcon";
 import { GlassButton } from "./GlassButton";
 import { getCircuitImageUrl } from "@/data/f1InitialData";
+import { MAX_TURBOS_PER_SEASON, TURBO_FIELD_LABELS, TurboField } from "@/types/f1";
 import {
   X,
   ChevronLeft,
@@ -17,16 +16,14 @@ import {
   Check,
   Loader2,
   Lock,
-  Trophy,
   Zap,
   AlertTriangle,
-  Sparkles,
   RotateCcw,
-  Eye,
-  EyeOff,
   Flag,
   Shield,
   Flame,
+  Timer,
+  Car,
 } from "lucide-react";
 
 export const PredictionWizardModal: React.FC = () => {
@@ -38,22 +35,24 @@ export const PredictionWizardModal: React.FC = () => {
     state,
     loadingExisting,
     submitting,
+    submitError,
     isLockedByTime,
-    minutesUntilLock,
+    turbosRemaining,
+    canUseTurbo,
     closeWizard,
     goToStep,
     nextStep,
     prevStep,
-    toggleQ1Driver,
-    toggleQ2Driver,
     assignQ3Position,
-    autoFillRemainingQ3,
     clearQ3Grid,
     assignRacePodium,
-    setDnfCount,
-    setEscuderiaId,
-    setPilotoDelDiaId,
     setPosicionColapinto,
+    setDnfCount,
+    setVueltaRapidaId,
+    setPilotoDelDiaId,
+    setEscuderiaId,
+    setSafetyCar,
+    toggleTurboField,
     assignSprintField,
     canProceedCurrentStep,
     submitPrediction,
@@ -61,12 +60,8 @@ export const PredictionWizardModal: React.FC = () => {
 
   const { pilotos, escuderias, getPiloto, getEscuderia } = useF1Data();
 
-  // Estados locales de UI para los pasos con casilleros múltiples
-  const [hideExcludedInGrid, setHideExcludedInGrid] = useState<boolean>(true);
   const [activeQ3Slot, setActiveQ3Slot] = useState<number>(0);
-  const [activePodiumSlot, setActivePodiumSlot] = useState<"p1" | "p2" | "p3">(
-    "p1"
-  );
+  const [activePodiumSlot, setActivePodiumSlot] = useState<"p1" | "p2" | "p3">("p1");
   const [activeSprintSlot, setActiveSprintSlot] = useState<
     "sprintPole" | "sprintP1" | "sprintP2" | "sprintP3"
   >("sprintPole");
@@ -81,116 +76,58 @@ export const PredictionWizardModal: React.FC = () => {
       setTimeout(() => {
         setSavedSuccess(false);
         closeWizard();
-      }, 1400);
+      }, 1200);
     }
   };
 
-  // Títulos descriptivos por paso
   const stepTitles: Record<number, { tag: string; title: string; subtitle: string }> = {
     1: {
-      tag: "PASO 1 • CLASIFICACIÓN Q1",
-      title: "¿Qué pilotos quedan afuera de la Q1?",
+      tag: "PASO 1 • QUALY TOP 10 (MÁX. 11 PTS)",
+      title: "Orden exacto del Top 10 de Clasificación",
       subtitle:
-        "Selecciona exactamente 6 tarjetas de los 22 pilotos. Otorga 1 punto por cada eliminado acertado (sin importar el orden).",
+        "1 pt por cada piloto en su posición exacta (P1 a P10) + 1 pt extra por acertar la Pole Position (P1).",
     },
     2: {
-      tag: "PASO 2 • CLASIFICACIÓN Q2",
-      title: "¿Qué pilotos quedan afuera de la Q2?",
+      tag: "PASO 2 • CARRERA PRINCIPAL (PODIO, COLAPA Y DNFs)",
+      title: "Podio, Posición de Colapinto y Cantidad de DNFs",
       subtitle:
-        "Los 6 pilotos de Q1 quedan excluidos. Selecciona exactamente 6 tarjetas entre los 16 pilotos restantes (1 pt por cada acierto).",
+        "P1 (5 pts), P2 (3 pts), P3 (2 pts), Posición Colapa (2 pts) y Cantidad exacta de DNFs (1 pt). Podés activar ⚡ Turbo en 1 campo de Carrera.",
     },
     3: {
-      tag: "PASO 3 • GRILLA FINAL Q3",
-      title: "¿Cómo queda la grilla final?",
+      tag: "PASO 3 • CARRERA ESPECIALES Y SAFETY CAR",
+      title: "Vuelta Rápida, Piloto del Día, Escudería Top y Safety Car",
       subtitle:
-        "Asigna a los 10 pilotos clasificados su posición exacta del 1 (Pole) al 10. Otorga 1 pt por presencia en Q3 + 1 pt por posición exacta (Pole Position suma +2 pts extras).",
+        "Cada acierto suma 1 pt (4 pts en total). También elegibles para tu ⚡ Turbo del fin de semana.",
     },
     4: {
-      tag: "PASO 4 • REVISIÓN DE CLASIFICACIÓN",
-      title: "Revisión de Clasificación (Top 10 Q3)",
+      tag: "PASO 4 • CARRERA SPRINT (MÁX. 7 PTS)",
+      title: "Pole y Podio de la Sprint",
       subtitle:
-        "Verifica el orden exacto de tu parrilla de salida del P1 al P10 antes de avanzar a los pronósticos de carrera.",
-    },
-    5: {
-      tag: "PASO 5 • PODIO CARRERA PRINCIPAL",
-      title: "¿Cómo queda el podio final de la carrera?",
-      subtitle:
-        "Parrilla reiniciada a los 22 pilotos. Asigna P1 (3 pts), P2 (2 pts) y P3 (1 pt) de forma mutuamente excluyente.",
-    },
-    6: {
-      tag: "PASO 6 • CARRERA MIXTA",
-      title: "Abandonos (DNF) y Escudería Ganadora",
-      subtitle:
-        "Predice cuántos autos abandonarán la carrera (1 pt) y qué escudería se llevará la victoria (1 pt).",
-    },
-    7: {
-      tag: "PASO 7 • ESPECIALES DE CARRERA",
-      title: "Piloto del Día y Posición de Franco Colapinto",
-      subtitle:
-        "Elige al Piloto del Día / DOTD (1 pt) y la posición final exacta de Franco Colapinto (2 pts).",
-    },
-    8: {
-      tag: "PASO 8 • FORMATO SPRINT",
-      title: "¿Cómo queda la Pole y el Podio de la Sprint?",
-      subtitle:
-        "Este Gran Premio incluye formato Sprint. Asigna Pole Sprint (1 pt), P1 Sprint (3 pts), P2 Sprint (2 pts) y P3 Sprint (1 pt).",
+        "Pole Sprint (1 pt), P1 Sprint (3 pts), P2 Sprint (2 pts) y P3 Sprint (1 pt).",
     },
   };
 
   const currentStepMeta = stepTitles[currentStep] || stepTitles[1];
 
-  // Pilotos disponibles en Q3 (los 10 que no fueron eliminados ni en Q1 ni en Q2)
-  const q1AndQ2Excluded = [...state.q1Eliminated, ...state.q2Eliminated];
-  const q3AvailableDriverIds = pilotos
-    .map((p) => p.id)
-    .filter((id) => !q1AndQ2Excluded.includes(id));
-
-  // Badges para Q3 en DriverGrid
   const q3Badges: Record<string, DriverBadgeInfo> = {};
   state.q3Grid.forEach((driverId, idx) => {
     if (driverId) {
       q3Badges[driverId] = {
         label: idx === 0 ? "P1 • POLE" : `P${idx + 1}`,
-        bgClass: idx === 0 ? "bg-amber-500 text-black" : "bg-[#E10600]",
+        bgClass: idx === 0 ? "bg-amber-400 text-black" : "bg-[#38BDF8] text-[#0B0D12]",
       };
     }
   });
 
-  // Badges para Podio Carrera (Paso 5)
   const podiumBadges: Record<string, DriverBadgeInfo> = {};
-  if (state.p1)
-    podiumBadges[state.p1] = {
-      label: "🥇 P1 (3 PTS)",
-      bgClass: "bg-amber-500 text-black",
-    };
-  if (state.p2)
-    podiumBadges[state.p2] = {
-      label: "🥈 P2 (2 PTS)",
-      bgClass: "bg-zinc-300 text-black",
-    };
-  if (state.p3)
-    podiumBadges[state.p3] = {
-      label: "🥉 P3 (1 PT)",
-      bgClass: "bg-amber-700 text-white",
-    };
+  if (state.p1) podiumBadges[state.p1] = { label: "🥇 P1 (5)", bgClass: "bg-amber-400 text-black" };
+  if (state.p2) podiumBadges[state.p2] = { label: "🥈 P2 (3)", bgClass: "bg-slate-200 text-black" };
+  if (state.p3) podiumBadges[state.p3] = { label: "🥉 P3 (2)", bgClass: "bg-amber-700 text-white" };
 
-  // Badges para Sprint (Paso 8)
   const sprintBadges: Record<string, DriverBadgeInfo> = {};
-  if (state.sprintP1)
-    sprintBadges[state.sprintP1] = {
-      label: "SPRINT P1",
-      bgClass: "bg-amber-500 text-black",
-    };
-  if (state.sprintP2)
-    sprintBadges[state.sprintP2] = {
-      label: "SPRINT P2",
-      bgClass: "bg-zinc-300 text-black",
-    };
-  if (state.sprintP3)
-    sprintBadges[state.sprintP3] = {
-      label: "SPRINT P3",
-      bgClass: "bg-amber-700 text-white",
-    };
+  if (state.sprintP1) sprintBadges[state.sprintP1] = { label: "SPRINT P1", bgClass: "bg-amber-400 text-black" };
+  if (state.sprintP2) sprintBadges[state.sprintP2] = { label: "SPRINT P2", bgClass: "bg-slate-200 text-black" };
+  if (state.sprintP3) sprintBadges[state.sprintP3] = { label: "SPRINT P3", bgClass: "bg-amber-700 text-white" };
   if (state.sprintPole) {
     sprintBadges[state.sprintPole] = {
       label: sprintBadges[state.sprintPole]
@@ -200,9 +137,41 @@ export const PredictionWizardModal: React.FC = () => {
     };
   }
 
+  const renderTurboButton = (field: TurboField) => {
+    const isActive = state.turboField === field;
+    const isDisabled = isLockedByTime || (!isActive && !canUseTurbo);
+    return (
+      <button
+        type="button"
+        disabled={isDisabled}
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleTurboField(field);
+        }}
+        title={
+          isActive
+            ? "Quitar Turbo de este campo"
+            : isDisabled
+            ? `Ya utilizaste tus ${MAX_TURBOS_PER_SEASON} Turbos de la temporada 2027`
+            : "Activar Turbo (duplica puntos si acertás este campo)"
+        }
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+          isActive
+            ? "bg-amber-400 text-[#0B0D12] border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.45)]"
+            : "bg-[#0B0D12] text-amber-300 border-amber-400/35 hover:bg-amber-400/15"
+        }`}
+      >
+        <Zap className="w-3 h-3 fill-current" />
+        <span>{isActive ? "TURBO 2x" : "Turbo"}</span>
+      </button>
+    );
+  };
+
+  const sortedPilotos = [...pilotos].sort((a, b) => a.nombre.localeCompare(b.nombre));
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0B0D12]/95 backdrop-blur-md overflow-hidden animate-in fade-in duration-200">
-      {/* Barra superior fija del Wizard con marca de agua SVG */}
+      {/* Cabecera fija con marca de agua SVG */}
       <div className="relative overflow-hidden border-b border-[#232A38] bg-[#141820] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 shrink-0">
         <div
           aria-hidden="true"
@@ -215,1037 +184,595 @@ export const PredictionWizardModal: React.FC = () => {
             className="w-full h-full"
           />
         </div>
+
         <div className="relative z-10 flex items-center gap-3 min-w-0">
           <span className="text-2xl shrink-0">{activeGp.bandera || "🏁"}</span>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-sm sm:text-base font-black text-white truncate">
                 {activeGp.nombre}
               </h2>
               {activeGp.isSprint && <SprintBadgeIcon />}
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-[10px] font-black tabular-nums">
+                <Zap className="w-3 h-3 fill-current" />
+                Turbos: {turbosRemaining}/{MAX_TURBOS_PER_SEASON}
+              </span>
             </div>
             <p className="text-[11px] text-slate-400 truncate">
-              {activeGp.circuito || activeGp.pais} &bull; Paso {currentStep} de{" "}
-              {totalSteps}
+              {activeGp.circuito || activeGp.pais} &bull; Paso {currentStep} de {totalSteps}
             </p>
           </div>
         </div>
 
-        {/* Indicador de progreso de pasos */}
-        <div className="hidden md:flex items-center gap-1.5">
-          {Array.from({ length: totalSteps }).map((_, idx) => {
-            const stepNum = idx + 1;
-            const isCurrent = stepNum === currentStep;
-            const isPast = stepNum < currentStep;
-            return (
-              <button
-                key={stepNum}
-                type="button"
-                onClick={() => isPast && goToStep(stepNum)}
-                disabled={!isPast && !isCurrent}
-                className={`h-2.5 rounded-full transition-all ${
-                  isCurrent
-                    ? "w-8 bg-[#E10600] shadow-[0_0_10px_#E10600]"
-                    : isPast
-                    ? "w-4 bg-[#E10600]/60 hover:bg-[#E10600] cursor-pointer"
-                    : "w-2.5 bg-[#2D2D38]"
-                }`}
-                title={`Paso ${stepNum}`}
-              />
-            );
-          })}
-        </div>
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-1.5">
+            {Array.from({ length: totalSteps }).map((_, idx) => {
+              const stepNum = idx + 1;
+              const isCurrent = stepNum === currentStep;
+              const isPast = stepNum < currentStep;
+              return (
+                <button
+                  key={stepNum}
+                  type="button"
+                  onClick={() => goToStep(stepNum)}
+                  className={`h-2 rounded-full transition-all cursor-pointer ${
+                    isCurrent
+                      ? "w-8 bg-emerald-400"
+                      : isPast
+                      ? "w-4 bg-emerald-500/50 hover:bg-emerald-400"
+                      : "w-3 bg-[#232A38] hover:bg-slate-600"
+                  }`}
+                />
+              );
+            })}
+          </div>
 
-        <button
-          type="button"
-          onClick={closeWizard}
-          className="p-2 rounded-xl bg-[#15151E] border border-[#2D2D38] text-[#D0D0D2] hover:text-white hover:border-[#E10600]/50 transition-colors"
-          title="Cerrar Wizard"
-        >
-          <X className="w-5 h-5" />
-        </button>
+          <button
+            type="button"
+            onClick={closeWizard}
+            className="w-8 h-8 rounded-xl bg-[#0B0D12] border border-[#232A38] text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Cerrar"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      {/* Cuerpo principal desplazable */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="max-w-6xl mx-auto">
-          {loadingExisting ? (
-            <div className="py-24 flex flex-col items-center justify-center gap-3 text-[#D0D0D2]">
-              <Loader2 className="w-8 h-8 animate-spin text-[#E10600]" />
-              <p className="text-sm font-semibold">
-                Sincronizando tu pronóstico desde Firestore...
-              </p>
+      {/* Cuerpo scrolleable */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 max-w-6xl w-full mx-auto space-y-5">
+        {isLockedByTime && (
+          <div className="rounded-xl bg-[#E10600]/10 border border-[#E10600]/35 px-4 py-3 flex items-center gap-3 text-xs text-red-200">
+            <Lock className="w-4 h-4 text-[#E10600] shrink-0" />
+            <span>
+              Las predicciones para este Gran Premio están cerradas (solo lectura).
+            </span>
+          </div>
+        )}
+
+        {submitError && (
+          <div className="rounded-xl bg-[#E10600]/15 border border-[#E10600]/40 px-4 py-3 flex items-center gap-3 text-xs text-red-200">
+            <AlertTriangle className="w-4 h-4 text-[#E10600] shrink-0" />
+            <span>{submitError}</span>
+          </div>
+        )}
+
+        {loadingExisting ? (
+          <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-400">
+            <Loader2 className="w-7 h-7 animate-spin text-emerald-400" />
+            <p className="text-xs font-semibold">Cargando tu pronóstico 2027...</p>
+          </div>
+        ) : savedSuccess ? (
+          <div className="py-24 flex flex-col items-center justify-center gap-4 text-center">
+            <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
+              <Check className="w-8 h-8" />
             </div>
-          ) : isLockedByTime ? (
-            <div className="max-w-xl mx-auto my-12 rounded-2xl bg-[#1F1F27] border border-[#E10600]/40 p-8 text-center space-y-4 shadow-2xl">
-              <div className="w-14 h-14 rounded-2xl bg-[#E10600]/15 border border-[#E10600]/30 flex items-center justify-center text-[#E10600] mx-auto">
-                <Lock className="w-7 h-7" />
+            <h3 className="text-xl font-black text-white">
+              ¡Pronóstico 2027 Guardado!
+            </h3>
+            <p className="text-xs text-slate-400">
+              Tus elecciones {state.turboField ? `(con ⚡ Turbo en ${TURBO_FIELD_LABELS[state.turboField]})` : ""} ya quedaron registradas.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Encabezado del paso */}
+            <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#38BDF8]">
+                  {currentStepMeta.tag}
+                </span>
+                <h3 className="text-base sm:text-lg font-black text-white">
+                  {currentStepMeta.title}
+                </h3>
+                <p className="text-xs text-slate-400">{currentStepMeta.subtitle}</p>
               </div>
-              <h3 className="text-xl font-black text-white">
-                Pronósticos Cerrados para este Gran Premio
-              </h3>
-              <p className="text-xs sm:text-sm text-[#D0D0D2] leading-relaxed">
-                El formulario se bloquea automáticamente 60 minutos antes del
-                inicio de la clasificación (<code>qualyStartTime</code>) o cuando
-                la carrera ya ha finalizado.
-              </p>
-              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-                <Link
-                  href="/mis-pronosticos"
-                  onClick={closeWizard}
-                  className="px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider bg-[#E10600] text-white hover:bg-[#b80500] transition-all"
-                >
-                  Ver Mis Pronósticos
-                </Link>
-                <button
-                  type="button"
-                  onClick={closeWizard}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-[#15151E] border border-[#2D2D38] text-[#D0D0D2] hover:text-white"
-                >
-                  Volver al Dashboard
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-6 pb-10">
-              {/* Encabezado del Paso Actual */}
-              <div className="rounded-2xl bg-[#1F1F27] border border-[#2D2D38] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                  <span className="inline-block text-[10px] font-black uppercase tracking-widest text-[#E10600] bg-[#E10600]/10 border border-[#E10600]/30 px-2.5 py-0.5 rounded-md mb-2">
-                    {currentStepMeta.tag}
-                  </span>
-                  <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                    {currentStepMeta.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#8E8E93] mt-1 max-w-3xl">
-                    {currentStepMeta.subtitle}
-                  </p>
+              {state.turboField && (currentStep === 2 || currentStep === 3) && (
+                <div className="px-3 py-2 rounded-xl bg-amber-400/10 border border-amber-400/40 text-amber-300 text-xs font-bold flex items-center gap-2 shrink-0">
+                  <Zap className="w-4 h-4 fill-current shrink-0" />
+                  <span>Turbo activo: {TURBO_FIELD_LABELS[state.turboField]}</span>
                 </div>
+              )}
+            </div>
 
-                {/* Contador contextual para Q1 y Q2 */}
-                {currentStep === 1 && (
-                  <div className="shrink-0 bg-[#15151E] border border-[#2D2D38] px-4 py-3 rounded-xl text-center">
-                    <p className="text-[10px] uppercase tracking-wider text-[#8E8E93] font-bold">
-                      Eliminados Q1
-                    </p>
-                    <p
-                      className={`text-2xl font-black font-mono ${
-                        state.q1Eliminated.length === 6
-                          ? "text-emerald-400"
-                          : "text-[#E10600]"
-                      }`}
-                    >
-                      {state.q1Eliminated.length} / 6
-                    </p>
-                  </div>
-                )}
-
-                {currentStep === 2 && (
-                  <div className="flex items-center gap-3 shrink-0">
+            {/* ==================== PASO 1: QUALY TOP 10 ==================== */}
+            {currentStep === 1 && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-300 tabular-nums">
+                    Casilleros completos:{" "}
+                    <strong className="text-emerald-400">
+                      {state.q3Grid.filter(Boolean).length}/10
+                    </strong>{" "}
+                    &bull; Seleccionando:{" "}
+                    <strong className="text-amber-300">
+                      {activeQ3Slot === 0 ? "P1 (POLE)" : `P${activeQ3Slot + 1}`}
+                    </strong>
+                  </span>
+                  {!isLockedByTime && (
                     <button
                       type="button"
-                      onClick={() => setHideExcludedInGrid((v) => !v)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl bg-[#15151E] border border-[#2D2D38] text-[#D0D0D2] hover:text-white"
+                      onClick={clearQ3Grid}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-white px-3 py-1.5 rounded-xl bg-[#141820] border border-[#232A38] cursor-pointer"
                     >
-                      {hideExcludedInGrid ? (
-                        <>
-                          <Eye className="w-3.5 h-3.5 text-[#E10600]" />
-                          <span>Mostrar excluidos Q1 (bloqueados)</span>
-                        </>
-                      ) : (
-                        <>
-                          <EyeOff className="w-3.5 h-3.5 text-[#E10600]" />
-                          <span>Ocultar los 6 eliminados Q1</span>
-                        </>
-                      )}
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Limpiar Top 10
                     </button>
-                    <div className="bg-[#15151E] border border-[#2D2D38] px-4 py-2.5 rounded-xl text-center">
-                      <p className="text-[10px] uppercase tracking-wider text-[#8E8E93] font-bold">
-                        Eliminados Q2
-                      </p>
-                      <p
-                        className={`text-xl font-black font-mono ${
-                          state.q2Eliminated.length === 6
-                            ? "text-emerald-400"
-                            : "text-[#E10600]"
+                  )}
+                </div>
+
+                {/* 10 Casilleros P1..P10 */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  {state.q3Grid.map((driverId, idx) => {
+                    const p = getPiloto(driverId);
+                    const isFocused = activeQ3Slot === idx;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActiveQ3Slot(idx)}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          isFocused
+                            ? "bg-[#19202C] border-[#38BDF8] ring-1 ring-[#38BDF8]/50"
+                            : driverId
+                            ? "bg-[#141820] border-emerald-500/35"
+                            : "bg-[#141820] border-[#232A38] hover:border-slate-600"
                         }`}
                       >
-                        {state.q2Eliminated.length} / 6
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* ========================================================= */}
-              {/* PASO 1: ELIMINADOS EN Q1 (6 de 22 pilotos)                */}
-              {/* ========================================================= */}
-              {currentStep === 1 && (
-                <div className="space-y-4">
-                  {/* Chips de los 6 seleccionados */}
-                  <div className="flex flex-wrap items-center gap-2 bg-[#1F1F27]/70 border border-[#2D2D38] p-3 rounded-xl">
-                    <span className="text-xs font-bold text-[#8E8E93] mr-1">
-                      Seleccionados Q1:
-                    </span>
-                    {state.q1Eliminated.length === 0 ? (
-                      <span className="text-xs text-zinc-500 italic">
-                        Haz clic en 6 pilotos del DriverGrid inferior...
-                      </span>
-                    ) : (
-                      state.q1Eliminated.map((id) => {
-                        const pil = getPiloto(id);
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() => toggleQ1Driver(id)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#15151E] border border-[#E10600]/50 text-xs font-bold text-white hover:bg-red-950/40"
-                          >
-                            <span>{pil?.nombre || id}</span>
-                            <X className="w-3 h-3 text-[#E10600]" />
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  <DriverGrid
-                    selectedDriverIds={state.q1Eliminated}
-                    maxSelections={6}
-                    onSelectDriver={(driver) => toggleQ1Driver(driver.id)}
-                  />
-                </div>
-              )}
-
-              {/* ========================================================= */}
-              {/* PASO 2: ELIMINADOS EN Q2 (6 de los 16 restantes)          */}
-              {/* ========================================================= */}
-              {currentStep === 2 && (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center gap-2 bg-[#1F1F27]/70 border border-[#2D2D38] p-3 rounded-xl">
-                    <span className="text-xs font-bold text-[#8E8E93] mr-1">
-                      Seleccionados Q2:
-                    </span>
-                    {state.q2Eliminated.length === 0 ? (
-                      <span className="text-xs text-zinc-500 italic">
-                        Selecciona los 6 eliminados en Q2...
-                      </span>
-                    ) : (
-                      state.q2Eliminated.map((id) => {
-                        const pil = getPiloto(id);
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() => toggleQ2Driver(id)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#15151E] border border-[#E10600]/50 text-xs font-bold text-white hover:bg-red-950/40"
-                          >
-                            <span>{pil?.nombre || id}</span>
-                            <X className="w-3 h-3 text-[#E10600]" />
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  <DriverGrid
-                    selectedDriverIds={state.q2Eliminated}
-                    excludedDriverIds={state.q1Eliminated}
-                    hideExcluded={hideExcludedInGrid}
-                    maxSelections={6}
-                    onSelectDriver={(driver) => toggleQ2Driver(driver.id)}
-                  />
-                </div>
-              )}
-
-              {/* ========================================================= */}
-              {/* PASO 3: GRILLA FINAL Q3 (Posiciones 1 Pole a 10)          */}
-              {/* ========================================================= */}
-              {currentStep === 3 && (
-                <div className="space-y-6">
-                  {/* 10 Casilleros interactivos del P1 (Pole) al P10 */}
-                  <div className="rounded-2xl bg-[#1F1F27] border border-[#2D2D38] p-4 sm:p-5 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h4 className="text-sm font-black text-white uppercase tracking-wider">
-                          Casilleros de Salida Q3 (1 al 10)
-                        </h4>
-                        <p className="text-xs text-[#8E8E93]">
-                          Selecciona un casillero (P1 a P10) y luego haz clic en
-                          el piloto correspondiente abajo.
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            autoFillRemainingQ3(q3AvailableDriverIds)
-                          }
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#15151E] border border-[#2D2D38] text-amber-400 hover:border-amber-400/50 transition-colors"
-                        >
-                          <Sparkles className="w-3.5 h-3.5" />
-                          <span>Completar vacíos</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            clearQ3Grid();
-                            setActiveQ3Slot(0);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#15151E] border border-[#2D2D38] text-[#D0D0D2] hover:text-white transition-colors"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Reiniciar Q3</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                      {state.q3Grid.map((driverId, idx) => {
-                        const pil = getPiloto(driverId);
-                        const esc = getEscuderia(pil?.escuderia_id);
-                        const isSlotActive = activeQ3Slot === idx;
-                        const isPole = idx === 0;
-
-                        return (
-                          <div
-                            key={idx}
-                            onClick={() => setActiveQ3Slot(idx)}
-                            style={{
-                              borderColor: isSlotActive
-                                ? "#E10600"
-                                : pil
-                                ? esc?.color_hex || "#3671C6"
-                                : "#2D2D38",
-                            }}
-                            className={`relative rounded-xl p-2.5 border-2 transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                              isSlotActive
-                                ? "bg-[#E10600]/15 ring-2 ring-[#E10600]/50"
-                                : "bg-[#15151E] hover:bg-[#1a1a25]"
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`text-[10px] font-black font-mono uppercase ${
+                              idx === 0 ? "text-amber-400" : "text-[#38BDF8]"
                             }`}
                           >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={`font-mono text-xs font-black px-2 py-0.5 rounded ${
-                                  isPole
-                                    ? "bg-amber-500 text-black"
-                                    : "bg-[#1F1F27] text-white border border-white/10"
-                                }`}
-                              >
-                                P{idx + 1}
-                              </span>
-                              <div className="min-w-0">
-                                {pil ? (
-                                  <>
-                                    <p className="text-xs font-bold text-white truncate">
-                                      {pil.nombre}
-                                    </p>
-                                    <p className="text-[10px] text-[#8E8E93] truncate">
-                                      {isPole ? "⚡ Pole (+2 pts)" : esc?.nombre}
-                                    </p>
-                                  </>
-                                ) : (
-                                  <p className="text-xs text-zinc-500 italic">
-                                    {isPole ? "Elegir Pole..." : "Vacío"}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-
-                            {pil && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  assignQ3Position(idx, null);
-                                  setActiveQ3Slot(idx);
-                                }}
-                                className="text-zinc-400 hover:text-[#E10600] p-1"
-                                title="Quitar piloto"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* DriverGrid con los 10 pilotos clasificados a Q3 */}
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <p className="text-xs font-bold text-[#D0D0D2]">
-                        Asignando actualmente:{" "}
-                        <span className="text-[#E10600] font-black">
-                          Posición P{activeQ3Slot + 1}{" "}
-                          {activeQ3Slot === 0 ? "(Pole Position)" : ""}
-                        </span>
-                      </p>
-                      <span className="text-xs font-mono text-[#8E8E93]">
-                        {state.q3Grid.filter(Boolean).length} / 10 asignados
-                      </span>
-                    </div>
-
-                    <DriverGrid
-                      selectedDriverIds={
-                        state.q3Grid.filter(Boolean) as string[]
-                      }
-                      excludedDriverIds={q1AndQ2Excluded}
-                      hideExcluded={true}
-                      driverBadges={q3Badges}
-                      onSelectDriver={(driver) => {
-                        assignQ3Position(activeQ3Slot, driver.id);
-                        // Avanzar automáticamente al próximo casillero vacío
-                        const nextEmpty = state.q3Grid.findIndex(
-                          (val, i) => i !== activeQ3Slot && !val
-                        );
-                        if (nextEmpty !== -1) {
-                          setActiveQ3Slot(nextEmpty);
-                        } else if (activeQ3Slot < 9) {
-                          setActiveQ3Slot(activeQ3Slot + 1);
-                        }
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* ========================================================= */}
-              {/* PASO 4: REVISIÓN Q3 (Top 10 Ordenado + Modificar/Confirmar) */}
-              {/* ========================================================= */}
-              {currentStep === 4 && (
-                <div className="space-y-6">
-                  <div className="rounded-2xl bg-[#1F1F27] border border-[#2D2D38] p-6 space-y-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#2D2D38] pb-4">
-                      <div>
-                        <h4 className="text-lg font-black text-white">
-                          Parrilla Oficial Confirmada (Top 10 Q3)
-                        </h4>
-                        <p className="text-xs text-[#8E8E93]">
-                          Revisa tus 10 posiciones de salida y los eliminados en
-                          Q1 y Q2.
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => goToStep(3)}
-                          className="px-4 py-2 rounded-xl text-xs font-bold bg-[#15151E] border border-[#2D2D38] text-[#D0D0D2] hover:text-white hover:border-[#E10600]/40 transition-colors"
-                        >
-                          Modificar Grilla Q3
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => nextStep()}
-                          className="px-5 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-[#E10600] text-white hover:bg-[#b80500] shadow-[0_0_15px_rgba(225,6,0,0.4)] transition-all"
-                        >
-                          Confirmar Clasificación
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Grilla escalonada estilo F1 TV (P1..P10) */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {state.q3Grid.map((driverId, idx) => {
-                        const pil = getPiloto(driverId);
-                        const esc = getEscuderia(pil?.escuderia_id);
-                        const isPole = idx === 0;
-                        return (
-                          <div
-                            key={idx}
-                            style={{
-                              borderLeftColor: esc?.color_hex || "#E10600",
-                            }}
-                            className={`flex items-center justify-between p-3.5 rounded-xl bg-[#15151E] border border-[#2D2D38] border-l-4 ${
-                              idx % 2 === 1 ? "md:translate-y-2" : ""
-                            }`}
-                          >
-                            <div className="flex items-center gap-3">
-                              <span
-                                className={`w-9 h-9 rounded-lg font-mono text-sm font-black flex items-center justify-center ${
-                                  isPole
-                                    ? "bg-amber-500 text-black shadow-[0_0_12px_rgba(245,158,11,0.4)]"
-                                    : "bg-[#1F1F27] text-white border border-white/10"
-                                }`}
-                              >
-                                P{idx + 1}
-                              </span>
-                              {pil?.foto_url && (
-                                <div className="relative w-10 h-10 rounded-full overflow-hidden bg-[#1F1F27] border border-white/10 shrink-0">
-                                  <Image
-                                    src={pil.foto_url}
-                                    alt={pil.nombre}
-                                    fill
-                                    sizes="40px"
-                                    className="object-contain object-bottom"
-                                  />
-                                </div>
-                              )}
-                              <div>
-                                <p className="text-sm font-black text-white">
-                                  {pil?.nombre || "Sin asignar"}
-                                </p>
-                                <p className="text-xs text-[#8E8E93]">
-                                  {esc?.nombre || pil?.escuderia_id}
-                                </p>
-                              </div>
-                            </div>
-
-                            <span
-                              className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-md ${
-                                isPole
-                                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                                  : "bg-white/5 text-[#8E8E93]"
-                              }`}
-                            >
-                              {isPole ? "POLE (+2 PTS EXTRA)" : "+1 PT EXACTO"}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Resumen compacto de Q1 y Q2 */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-[#2D2D38]">
-                      <div className="bg-[#15151E] border border-[#2D2D38] rounded-xl p-3.5">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-bold text-[#8E8E93] uppercase">
-                            Eliminados Q2 (P11 - P16)
+                            {idx === 0 ? "P1 • POLE (+2)" : `P${idx + 1} (+1)`}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => goToStep(2)}
-                            className="text-[11px] font-semibold text-[#E10600] hover:underline"
-                          >
-                            Editar Q2
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {state.q2Eliminated.map((id) => (
+                          {driverId && !isLockedByTime && (
                             <span
-                              key={id}
-                              className="text-xs font-bold px-2 py-0.5 rounded bg-[#1F1F27] text-white border border-white/10"
-                            >
-                              {getPiloto(id)?.nombre || id}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="bg-[#15151E] border border-[#2D2D38] rounded-xl p-3.5">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-bold text-[#8E8E93] uppercase">
-                            Eliminados Q1 (P17 - P22)
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => goToStep(1)}
-                            className="text-[11px] font-semibold text-[#E10600] hover:underline"
-                          >
-                            Editar Q1
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {state.q1Eliminated.map((id) => (
-                            <span
-                              key={id}
-                              className="text-xs font-bold px-2 py-0.5 rounded bg-[#1F1F27] text-white border border-white/10"
-                            >
-                              {getPiloto(id)?.nombre || id}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ========================================================= */}
-              {/* PASO 5: PODIO DE LA CARRERA PRINCIPAL (P1, P2, P3)        */}
-              {/* ========================================================= */}
-              {currentStep === 5 && (
-                <div className="space-y-6">
-                  {/* Tarjetas de selección de escalón del podio */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {(
-                      [
-                        {
-                          slot: "p1",
-                          title: "🥇 P1 • Ganador GP",
-                          pts: "3 Puntos",
-                          val: state.p1,
-                          next: "p2",
-                        },
-                        {
-                          slot: "p2",
-                          title: "🥈 P2 • Segundo Puesto",
-                          pts: "2 Puntos",
-                          val: state.p2,
-                          next: "p3",
-                        },
-                        {
-                          slot: "p3",
-                          title: "🥉 P3 • Tercer Puesto",
-                          pts: "1 Punto",
-                          val: state.p3,
-                          next: "p1",
-                        },
-                      ] as const
-                    ).map((item) => {
-                      const pil = getPiloto(item.val);
-                      const esc = getEscuderia(pil?.escuderia_id);
-                      const isActive = activePodiumSlot === item.slot;
-                      return (
-                        <div
-                          key={item.slot}
-                          onClick={() => setActivePodiumSlot(item.slot)}
-                          className={`rounded-2xl p-4 border-2 cursor-pointer transition-all flex items-center justify-between ${
-                            isActive
-                              ? "bg-[#E10600]/15 border-[#E10600] shadow-[0_0_20px_rgba(225,6,0,0.25)]"
-                              : "bg-[#1F1F27] border-[#2D2D38] hover:border-white/20"
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            {pil?.foto_url ? (
-                              <div
-                                className="relative w-12 h-12 rounded-xl overflow-hidden bg-[#15151E] border-2 shrink-0"
-                                style={{
-                                  borderColor: esc?.color_hex || "#E10600",
-                                }}
-                              >
-                                <Image
-                                  src={pil.foto_url}
-                                  alt={pil.nombre}
-                                  fill
-                                  sizes="48px"
-                                  className="object-contain object-bottom"
-                                />
-                              </div>
-                            ) : (
-                              <div className="w-12 h-12 rounded-xl bg-[#15151E] border border-[#2D2D38] flex items-center justify-center text-xs font-black text-[#8E8E93]">
-                                {item.slot.toUpperCase()}
-                              </div>
-                            )}
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-black text-white">
-                                  {item.title}
-                                </span>
-                                <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded">
-                                  {item.pts}
-                                </span>
-                              </div>
-                              <p className="text-sm font-black text-[#F5F5F7] truncate mt-0.5">
-                                {pil ? pil.nombre : "Seleccionar en el grid..."}
-                              </p>
-                            </div>
-                          </div>
-
-                          {pil && (
-                            <button
-                              type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                assignRacePodium(item.slot, null);
-                                setActivePodiumSlot(item.slot);
+                                assignQ3Position(idx, null);
                               }}
-                              className="p-1 text-zinc-400 hover:text-[#E10600]"
+                              className="text-slate-500 hover:text-red-400 text-[10px] font-bold px-1"
                             >
-                              <X className="w-4 h-4" />
-                            </button>
+                              ✕
+                            </span>
                           )}
                         </div>
-                      );
-                    })}
-                  </div>
+                        <p className="text-xs font-black text-white truncate mt-1">
+                          {p ? `${p.id} • ${p.nombre.split(" ").pop()}` : "Elegir piloto..."}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                  <DriverGrid
-                    selectedDriverIds={
-                      [state.p1, state.p2, state.p3].filter(Boolean) as string[]
+                <DriverGrid
+                  compact
+                  selectable={!isLockedByTime}
+                  selectedDriverIds={state.q3Grid.filter(Boolean) as string[]}
+                  driverBadges={q3Badges}
+                  onSelectDriver={(driver) => {
+                    if (isLockedByTime) return;
+                    assignQ3Position(activeQ3Slot, driver.id);
+                    const nextEmpty = state.q3Grid.findIndex(
+                      (id, i) => i > activeQ3Slot && !id
+                    );
+                    if (nextEmpty !== -1) {
+                      setActiveQ3Slot(nextEmpty);
+                    } else if (activeQ3Slot < 9) {
+                      setActiveQ3Slot(activeQ3Slot + 1);
                     }
-                    driverBadges={podiumBadges}
-                    onSelectDriver={(driver) => {
-                      assignRacePodium(activePodiumSlot, driver.id);
-                      if (activePodiumSlot === "p1") setActivePodiumSlot("p2");
-                      else if (activePodiumSlot === "p2")
-                        setActivePodiumSlot("p3");
-                    }}
-                  />
-                </div>
-              )}
+                  }}
+                />
+              </div>
+            )}
 
-              {/* ========================================================= */}
-              {/* PASO 6: CARRERA MIXTA (Cantidad DNF + Escudería Ganadora) */}
-              {/* ========================================================= */}
-              {currentStep === 6 && (
-                <div className="space-y-6">
-                  {/* Pregunta 1: Cantidad exacta de DNF */}
-                  <div className="rounded-2xl bg-[#1F1F27] border border-[#2D2D38] p-6 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h4 className="text-base font-black text-white flex items-center gap-2">
-                          <AlertTriangle className="w-4 h-4 text-[#E10600]" />
-                          <span>1. ¿Cuántos DNF (abandonos) habrá en la carrera?</span>
-                        </h4>
-                        <p className="text-xs text-[#8E8E93]">
-                          Otorga 1 punto por acertar la cantidad exacta de pilotos
-                          que no terminan la carrera (0 a 22).
-                        </p>
-                      </div>
-                      <span className="text-2xl font-black font-mono text-[#E10600] bg-[#15151E] border border-[#2D2D38] px-4 py-2 rounded-xl">
-                        {state.dnfCount ?? 0} DNF
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      {Array.from({ length: 11 }).map((_, num) => {
-                        const active = state.dnfCount === num;
-                        return (
-                          <button
-                            key={num}
-                            type="button"
-                            onClick={() => setDnfCount(num)}
-                            className={`w-12 h-11 rounded-xl font-mono text-sm font-black border transition-all ${
-                              active
-                                ? "bg-[#E10600] border-[#E10600] text-white shadow-[0_0_15px_rgba(225,6,0,0.4)]"
-                                : "bg-[#15151E] border-[#2D2D38] text-[#D0D0D2] hover:border-white/30"
-                            }`}
-                          >
-                            {num}
-                          </button>
-                        );
-                      })}
-                      <div className="flex items-center gap-2 ml-2">
-                        <span className="text-xs text-[#8E8E93]">Otro (0-22):</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={22}
-                          value={state.dnfCount ?? ""}
-                          onChange={(e) =>
-                            setDnfCount(
-                              e.target.value === ""
-                                ? null
-                                : Math.max(
-                                    0,
-                                    Math.min(22, parseInt(e.target.value, 10))
-                                  )
-                            )
-                          }
-                          className="w-20 bg-[#15151E] border border-[#2D2D38] rounded-xl px-3 py-2 text-sm font-mono font-bold text-white focus:outline-none focus:border-[#E10600]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Pregunta 2: Escudería Ganadora */}
-                  <div className="rounded-2xl bg-[#1F1F27] border border-[#2D2D38] p-6 space-y-4">
-                    <div>
-                      <h4 className="text-base font-black text-white flex items-center gap-2">
-                        <Shield className="w-4 h-4 text-[#E10600]" />
-                        <span>2. ¿Qué Escudería ganará / sumará más puntos en el GP?</span>
-                      </h4>
-                      <p className="text-xs text-[#8E8E93]">
-                        Otorga 1 punto por acertar la escudería ganadora del Gran
-                        Premio.
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
-                      {escuderias.map((esc) => {
-                        const isSelected = state.escuderiaId === esc.id;
-                        const teamDrivers = pilotos.filter(
-                          (p) => p.escuderia_id === esc.id
-                        );
-                        return (
-                          <div
-                            key={esc.id}
-                            onClick={() => setEscuderiaId(esc.id)}
-                            style={{
-                              borderColor: isSelected
-                                ? "#E10600"
-                                : esc.color_hex,
-                            }}
-                            className={`rounded-2xl p-4 bg-[#15151E] border-2 cursor-pointer transition-all flex flex-col justify-between ${
-                              isSelected
-                                ? "ring-4 ring-[#E10600]/50 shadow-[0_0_20px_rgba(225,6,0,0.35)] scale-[1.02]"
-                                : "hover:scale-[1.01]"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between mb-2">
-                              <span
-                                className="text-[10px] font-mono font-black uppercase px-2 py-0.5 rounded text-white"
-                                style={{ backgroundColor: esc.color_hex }}
-                              >
-                                {esc.id}
-                              </span>
-                              {isSelected && (
-                                <span className="w-5 h-5 rounded-full bg-[#E10600] text-white flex items-center justify-center">
-                                  <Check className="w-3 h-3 stroke-[3]" />
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-sm font-black text-white">
-                              {esc.nombre}
-                            </p>
-                            <p className="text-[11px] text-[#8E8E93] mt-1 truncate">
-                              {teamDrivers.map((d) => d.nombre).join(" • ")}
-                            </p>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ========================================================= */}
-              {/* PASO 7: ESPECIALES (Piloto del Día + Posición Colapinto)  */}
-              {/* ========================================================= */}
-              {currentStep === 7 && (
-                <div className="space-y-6">
-                  {/* Pregunta 1: Posición final exacta de Franco Colapinto (2 pts) */}
-                  <div className="rounded-2xl bg-[#1F1F27] border border-[#2D2D38] p-6 space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <h4 className="text-base font-black text-white flex items-center gap-2">
-                          <span>🇦🇷 1. ¿En qué posición finaliza Franco Colapinto?</span>
-                          <span className="text-[10px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full">
-                            2 Puntos
+            {/* ==================== PASO 2: PODIO + COLAPA + DNFs ==================== */}
+            {currentStep === 2 && (
+              <div className="space-y-5">
+                {/* Podio P1 / P2 / P3 con Turbo */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {(
+                    [
+                      { key: "p1" as const, label: "🥇 P1 Ganador", pts: "5 pts", val: state.p1 },
+                      { key: "p2" as const, label: "🥈 P2 Segundo", pts: "3 pts", val: state.p2 },
+                      { key: "p3" as const, label: "🥉 P3 Tercero", pts: "2 pts", val: state.p3 },
+                    ] as const
+                  ).map((slot) => {
+                    const p = getPiloto(slot.val);
+                    const isFocused = activePodiumSlot === slot.key;
+                    return (
+                      <div
+                        key={slot.key}
+                        onClick={() => setActivePodiumSlot(slot.key)}
+                        className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                          isFocused
+                            ? "bg-[#19202C] border-emerald-400"
+                            : "bg-[#141820] border-[#232A38] hover:border-slate-600"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-xs font-black text-white">
+                            {slot.label}{" "}
+                            <span className="text-emerald-400 font-mono text-[10px]">
+                              ({slot.pts})
+                            </span>
                           </span>
-                        </h4>
-                        <p className="text-xs text-[#8E8E93]">
-                          Selecciona su posición final exacta del P1 al P22 (o DNF
-                          si consideras que abandona).
+                          {renderTurboButton(slot.key)}
+                        </div>
+                        <p className="text-sm font-black text-slate-200 truncate">
+                          {p ? `${p.nombre} (${p.id})` : "Tocá un piloto abajo..."}
                         </p>
                       </div>
-                      <span className="text-lg font-black font-mono text-amber-400 bg-[#15151E] border border-amber-500/30 px-4 py-1.5 rounded-xl self-start sm:self-auto">
-                        {state.posicionColapinto === 0
-                          ? "DNF (Abandono)"
-                          : state.posicionColapinto
-                          ? `P${state.posicionColapinto}`
-                          : "Sin elegir"}
-                      </span>
-                    </div>
+                    );
+                  })}
+                </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      {Array.from({ length: 22 }).map((_, i) => {
-                        const pos = i + 1;
+                <DriverGrid
+                  compact
+                  selectable={!isLockedByTime}
+                  selectedDriverIds={[state.p1, state.p2, state.p3].filter(Boolean) as string[]}
+                  driverBadges={podiumBadges}
+                  onSelectDriver={(driver) => {
+                    if (isLockedByTime) return;
+                    assignRacePodium(activePodiumSlot, driver.id);
+                    if (activePodiumSlot === "p1") setActivePodiumSlot("p2");
+                    else if (activePodiumSlot === "p2") setActivePodiumSlot("p3");
+                  }}
+                />
+
+                {/* Posición Colapa + Cantidad exacta de DNFs */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Posición Colapa */}
+                  <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Flag className="w-4 h-4 text-[#38BDF8]" />
+                        <span className="text-xs font-black uppercase text-white">
+                          Posición Colapa{" "}
+                          <span className="text-emerald-400 font-mono">(2 pts)</span>
+                        </span>
+                      </div>
+                      {renderTurboButton("colapa")}
+                    </div>
+                    <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5">
+                      {[...Array.from({ length: 22 }, (_, i) => i + 1), 0].map((pos) => {
                         const active = state.posicionColapinto === pos;
                         return (
                           <button
                             key={pos}
                             type="button"
+                            disabled={isLockedByTime}
                             onClick={() => setPosicionColapinto(pos)}
-                            className={`w-12 h-10 rounded-xl font-mono text-xs font-black border transition-all ${
+                            className={`py-2 rounded-lg text-xs font-black font-mono border transition-all cursor-pointer ${
                               active
-                                ? "bg-[#E10600] border-[#E10600] text-white shadow-[0_0_12px_rgba(225,6,0,0.4)]"
-                                : "bg-[#15151E] border-[#2D2D38] text-[#D0D0D2] hover:border-white/30"
+                                ? "bg-emerald-500 text-[#0B0D12] border-emerald-300"
+                                : "bg-[#0B0D12] text-slate-300 border-[#232A38] hover:border-slate-500"
                             }`}
                           >
-                            P{pos}
+                            {pos === 0 ? "DNF" : `P${pos}`}
                           </button>
                         );
                       })}
-                      <button
-                        type="button"
-                        onClick={() => setPosicionColapinto(0)}
-                        className={`px-4 h-10 rounded-xl font-mono text-xs font-black border transition-all ${
-                          state.posicionColapinto === 0
-                            ? "bg-[#E10600] border-[#E10600] text-white shadow-[0_0_12px_rgba(225,6,0,0.4)]"
-                            : "bg-[#15151E] border-[#2D2D38] text-amber-400 hover:border-amber-400/40"
-                        }`}
-                      >
-                        DNF (Abandono)
-                      </button>
                     </div>
                   </div>
 
-                  {/* Pregunta 2: Piloto del Día (DOTD) con DriverGrid */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h4 className="text-base font-black text-white flex items-center gap-2">
-                          <Flame className="w-4 h-4 text-[#E10600]" />
-                          <span>2. ¿Quién será el Piloto del Día (Driver of the Day)?</span>
-                        </h4>
-                        <p className="text-xs text-[#8E8E93]">
-                          Selecciona una tarjeta en el DriverGrid (1 punto).
-                        </p>
-                      </div>
-                      {state.pilotoDelDiaId && (
-                        <span className="text-xs font-black text-white bg-[#1F1F27] border border-[#E10600] px-3 py-1.5 rounded-xl">
-                          DOTD: {getPiloto(state.pilotoDelDiaId)?.nombre}
+                  {/* Cantidad exacta de DNFs (Número Entero) */}
+                  <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-400" />
+                        <span className="text-xs font-black uppercase text-white">
+                          Cantidad exacta de DNFs{" "}
+                          <span className="text-emerald-400 font-mono">(1 pt)</span>
                         </span>
-                      )}
+                      </div>
+                      {renderTurboButton("dnfCount")}
                     </div>
-
-                    <DriverGrid
-                      selectedDriverId={state.pilotoDelDiaId}
-                      onSelectDriver={(driver) => setPilotoDelDiaId(driver.id)}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* ========================================================= */}
-              {/* PASO 8: SPRINT (Solo si activeGp.isSprint es true)        */}
-              {/* ========================================================= */}
-              {currentStep === 8 && activeGp.isSprint && (
-                <div className="space-y-6">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                    {(
-                      [
-                        {
-                          slot: "sprintPole",
-                          title: "⚡ Pole Sprint",
-                          pts: "1 Punto",
-                          val: state.sprintPole,
-                        },
-                        {
-                          slot: "sprintP1",
-                          title: "🥇 Sprint P1",
-                          pts: "3 Puntos",
-                          val: state.sprintP1,
-                        },
-                        {
-                          slot: "sprintP2",
-                          title: "🥈 Sprint P2",
-                          pts: "2 Puntos",
-                          val: state.sprintP2,
-                        },
-                        {
-                          slot: "sprintP3",
-                          title: "🥉 Sprint P3",
-                          pts: "1 Punto",
-                          val: state.sprintP3,
-                        },
-                      ] as const
-                    ).map((item) => {
-                      const pil = getPiloto(item.val);
-                      const isActive = activeSprintSlot === item.slot;
-                      return (
-                        <div
-                          key={item.slot}
-                          onClick={() => setActiveSprintSlot(item.slot)}
-                          className={`rounded-2xl p-3.5 border-2 cursor-pointer transition-all flex items-center justify-between ${
-                            isActive
-                              ? "bg-[#E10600]/15 border-[#E10600]"
-                              : "bg-[#1F1F27] border-[#2D2D38]"
+                    <p className="text-[11px] text-slate-400">
+                      Número entero exacto de autos que abandonan la carrera (0 a 22).
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          disabled={isLockedByTime}
+                          onClick={() => setDnfCount(n)}
+                          className={`w-10 h-10 rounded-xl font-mono text-sm font-black border transition-all cursor-pointer ${
+                            state.dnfCount === n
+                              ? "bg-emerald-500 text-[#0B0D12] border-emerald-300"
+                              : "bg-[#0B0D12] text-slate-300 border-[#232A38] hover:border-slate-500"
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-black text-white">
-                                {item.title}
-                              </span>
-                              <span className="text-[10px] font-bold text-amber-300 bg-amber-500/10 px-1.5 py-0.5 rounded">
-                                {item.pts}
-                              </span>
-                            </div>
-                            <p className="text-sm font-black text-[#F5F5F7] truncate mt-1">
-                              {pil ? pil.nombre : "Seleccionar piloto..."}
-                            </p>
-                          </div>
-                          {pil && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                assignSprintField(item.slot, null);
-                              }}
-                              className="p-1 text-zinc-400 hover:text-[#E10600]"
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
+                          {n}
+                        </button>
+                      ))}
+                      <input
+                        type="number"
+                        min={0}
+                        max={22}
+                        step={1}
+                        disabled={isLockedByTime}
+                        value={state.dnfCount ?? ""}
+                        onChange={(e) =>
+                          setDnfCount(
+                            e.target.value === "" ? null : Number(e.target.value)
+                          )
+                        }
+                        className="w-20 h-10 px-3 rounded-xl bg-[#0B0D12] border border-[#232A38] text-white font-mono text-sm font-black text-center focus:outline-none focus:border-[#38BDF8]"
+                        placeholder="Otro"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ==================== PASO 3: VR, DOTD, ESCUDERÍA Y SAFETY CAR ==================== */}
+            {currentStep === 3 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Vuelta Rápida */}
+                <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Timer className="w-4 h-4 text-purple-400" />
+                      <span className="text-xs font-black uppercase text-white">
+                        Vuelta Rápida <span className="text-emerald-400 font-mono">(1 pt)</span>
+                      </span>
+                    </div>
+                    {renderTurboButton("vueltaRapida")}
+                  </div>
+                  <select
+                    disabled={isLockedByTime}
+                    value={state.vueltaRapidaId || ""}
+                    onChange={(e) => setVueltaRapidaId(e.target.value || null)}
+                    className="w-full bg-[#0B0D12] border border-[#232A38] rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-[#38BDF8]"
+                  >
+                    <option value="">-- Elegir piloto --</option>
+                    {sortedPilotos.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre} ({p.id})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Piloto del Día (DOTD) */}
+                <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Flame className="w-4 h-4 text-amber-400" />
+                      <span className="text-xs font-black uppercase text-white">
+                        Piloto del Día (DOTD){" "}
+                        <span className="text-emerald-400 font-mono">(1 pt)</span>
+                      </span>
+                    </div>
+                    {renderTurboButton("dotd")}
+                  </div>
+                  <select
+                    disabled={isLockedByTime}
+                    value={state.pilotoDelDiaId || ""}
+                    onChange={(e) => setPilotoDelDiaId(e.target.value || null)}
+                    className="w-full bg-[#0B0D12] border border-[#232A38] rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-[#38BDF8]"
+                  >
+                    <option value="">-- Elegir piloto --</option>
+                    {sortedPilotos.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre} ({p.id})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Escudería que más puntos suma */}
+                <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-[#38BDF8]" />
+                      <span className="text-xs font-black uppercase text-white">
+                        Escudería que más suma{" "}
+                        <span className="text-emerald-400 font-mono">(1 pt)</span>
+                      </span>
+                    </div>
+                    {renderTurboButton("escuderiaTop")}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {escuderias.map((e) => {
+                      const active = state.escuderiaId === e.id;
+                      return (
+                        <button
+                          key={e.id}
+                          type="button"
+                          disabled={isLockedByTime}
+                          onClick={() => setEscuderiaId(e.id)}
+                          className={`px-3 py-2 rounded-xl border text-left flex items-center gap-2 text-xs font-bold transition-all cursor-pointer ${
+                            active
+                              ? "bg-[#19202C] border-emerald-400 text-white"
+                              : "bg-[#0B0D12] border-[#232A38] text-slate-300 hover:border-slate-500"
+                          }`}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: e.color_hex }}
+                          />
+                          <span className="truncate">{e.nombre}</span>
+                        </button>
                       );
                     })}
                   </div>
-
-                  <DriverGrid
-                    selectedDriverIds={
-                      [
-                        state.sprintPole,
-                        state.sprintP1,
-                        state.sprintP2,
-                        state.sprintP3,
-                      ].filter(Boolean) as string[]
-                    }
-                    driverBadges={sprintBadges}
-                    onSelectDriver={(driver) => {
-                      assignSprintField(activeSprintSlot, driver.id);
-                      if (activeSprintSlot === "sprintPole")
-                        setActiveSprintSlot("sprintP1");
-                      else if (activeSprintSlot === "sprintP1")
-                        setActiveSprintSlot("sprintP2");
-                      else if (activeSprintSlot === "sprintP2")
-                        setActiveSprintSlot("sprintP3");
-                    }}
-                  />
                 </div>
-              )}
-            </div>
-          )}
-        </div>
+
+                {/* Safety Car (Sí / No) */}
+                <div className="rounded-2xl bg-[#141820] border border-[#232A38] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Car className="w-4 h-4 text-amber-400" />
+                      <span className="text-xs font-black uppercase text-white">
+                        ¿Hay Safety Car en Carrera?{" "}
+                        <span className="text-emerald-400 font-mono">(1 pt)</span>
+                      </span>
+                    </div>
+                    {renderTurboButton("safetyCar")}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Predice si saldrá el Safety Car físico durante la carrera principal.
+                  </p>
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <button
+                      type="button"
+                      disabled={isLockedByTime}
+                      onClick={() => setSafetyCar(true)}
+                      className={`py-4 rounded-xl border text-sm font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        state.safetyCar === true
+                          ? "bg-emerald-500 text-[#0B0D12] border-emerald-300"
+                          : "bg-[#0B0D12] text-slate-300 border-[#232A38] hover:border-slate-500"
+                      }`}
+                    >
+                      Sí, habrá SC
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isLockedByTime}
+                      onClick={() => setSafetyCar(false)}
+                      className={`py-4 rounded-xl border text-sm font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        state.safetyCar === false
+                          ? "bg-emerald-500 text-[#0B0D12] border-emerald-300"
+                          : "bg-[#0B0D12] text-slate-300 border-[#232A38] hover:border-slate-500"
+                      }`}
+                    >
+                      No habrá SC
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ==================== PASO 4: SPRINT (CONDICIONAL) ==================== */}
+            {currentStep === 4 && activeGp.isSprint && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {(
+                    [
+                      { key: "sprintPole" as const, label: "⚡ Pole Sprint (1 pt)", val: state.sprintPole },
+                      { key: "sprintP1" as const, label: "🥇 P1 Sprint (3 pts)", val: state.sprintP1 },
+                      { key: "sprintP2" as const, label: "🥈 P2 Sprint (2 pts)", val: state.sprintP2 },
+                      { key: "sprintP3" as const, label: "🥉 P3 Sprint (1 pt)", val: state.sprintP3 },
+                    ] as const
+                  ).map((slot) => {
+                    const p = getPiloto(slot.val);
+                    const isFocused = activeSprintSlot === slot.key;
+                    return (
+                      <button
+                        key={slot.key}
+                        type="button"
+                        onClick={() => setActiveSprintSlot(slot.key)}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          isFocused
+                            ? "bg-[#19202C] border-amber-400"
+                            : "bg-[#141820] border-[#232A38]"
+                        }`}
+                      >
+                        <span className="text-[10px] font-black uppercase text-amber-300 block">
+                          {slot.label}
+                        </span>
+                        <p className="text-xs font-black text-white truncate mt-1">
+                          {p ? `${p.id} • ${p.nombre.split(" ").pop()}` : "Elegir..."}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <DriverGrid
+                  compact
+                  selectable={!isLockedByTime}
+                  selectedDriverIds={
+                    [state.sprintPole, state.sprintP1, state.sprintP2, state.sprintP3].filter(
+                      Boolean
+                    ) as string[]
+                  }
+                  driverBadges={sprintBadges}
+                  onSelectDriver={(driver) => {
+                    if (isLockedByTime) return;
+                    assignSprintField(activeSprintSlot, driver.id);
+                    if (activeSprintSlot === "sprintPole") setActiveSprintSlot("sprintP1");
+                    else if (activeSprintSlot === "sprintP1") setActiveSprintSlot("sprintP2");
+                    else if (activeSprintSlot === "sprintP2") setActiveSprintSlot("sprintP3");
+                  }}
+                />
+              </div>
+            )}
+          </>
+        )}
       </div>
 
-      {/* Barra inferior de navegación del Wizard */}
-      {!isLockedByTime && !loadingExisting && (
-        <div className="border-t border-[#232A38] bg-[#141820] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 shrink-0">
+      {/* Footer fijo */}
+      {!loadingExisting && !savedSuccess && (
+        <div className="border-t border-[#232A38] bg-[#141820] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
           <GlassButton
+            type="button"
             variant="subtle"
             size="sm"
-            onClick={prevStep}
-            disabled={currentStep === 1 || submitting}
+            onClick={currentStep === 1 ? closeWizard : prevStep}
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>Paso Anterior</span>
+            <span>{currentStep === 1 ? "Cancelar" : "Anterior"}</span>
           </GlassButton>
 
-          {savedSuccess ? (
-            <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-black uppercase tracking-wider">
-              <Check className="w-4 h-4" />
-              <span>¡Pronóstico Guardado!</span>
-            </div>
-          ) : currentStep < totalSteps ? (
-            <GlassButton
-              variant="cyan"
-              size="md"
-              onClick={nextStep}
-              disabled={!canProceedCurrentStep()}
-            >
-              <span>
-                {currentStep === 4
-                  ? "Confirmar Clasificación"
-                  : "Siguiente Paso"}
-              </span>
-              <ChevronRight className="w-4 h-4" />
-            </GlassButton>
-          ) : (
-            <GlassButton
-              variant="emerald"
-              size="md"
-              onClick={handleFinalSubmit}
-              disabled={!canProceedCurrentStep() || submitting}
-            >
-              {submitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Flag className="w-4 h-4" />
-              )}
-              <span>
-                {submitting
-                  ? "Guardando..."
-                  : "Guardar Pronóstico"}
-              </span>
-            </GlassButton>
-          )}
+          <div className="flex items-center gap-2.5">
+            {currentStep < totalSteps ? (
+              <GlassButton
+                type="button"
+                variant="cyan"
+                size="md"
+                disabled={!canProceedCurrentStep()}
+                onClick={nextStep}
+              >
+                <span>Siguiente</span>
+                <ChevronRight className="w-4 h-4" />
+              </GlassButton>
+            ) : (
+              <GlassButton
+                type="button"
+                variant="emerald"
+                size="md"
+                disabled={isLockedByTime || submitting || !canProceedCurrentStep()}
+                onClick={handleFinalSubmit}
+              >
+                {submitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Check className="w-4 h-4" />
+                )}
+                <span>{submitting ? "Guardando..." : "Guardar Pronóstico"}</span>
+              </GlassButton>
+            )}
+          </div>
         </div>
       )}
     </div>
   );
 };
+
+export default PredictionWizardModal;

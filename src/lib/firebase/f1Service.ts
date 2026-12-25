@@ -12,12 +12,15 @@ import {
 import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, storage } from "./config";
 import {
+  AnnualPrediction2027,
   Escuderia,
   Piloto,
   GrandPrix,
+  MAX_TURBOS_PER_SEASON,
   Prediccion,
   RespuestasPrediccion,
   ResultadosOficiales,
+  Season2027Config,
 } from "@/types/f1";
 import { UserProfile } from "@/types/auth";
 import {
@@ -26,7 +29,12 @@ import {
   INITIAL_GRAND_PRIX,
   CIRCUIT_IMAGES,
 } from "@/data/f1InitialData";
-import { calcularPuntajePrediccion } from "@/lib/scoringEngine";
+import {
+  calcularPuntajeAnual2027,
+  calcularPuntajePrediccion,
+  countUsedTurbos2027,
+  isValidTurboField,
+} from "@/lib/scoringEngine";
 import { DEFAULT_DRIVERS_STATS } from "@/services/driverStatsService";
 
 /**
@@ -191,7 +199,8 @@ export async function getGrandPrixList(): Promise<GrandPrix[]> {
 }
 
 /**
- * Guarda o actualiza la predicción de un usuario para un Grand Prix determinado
+ * Guarda o actualiza la predicción de un usuario para un Grand Prix determinado.
+ * Valida estrictamente el límite de 3 Turbos en la temporada 2027.
  */
 export async function guardarPrediccion(
   usuarioId: string,
@@ -202,6 +211,34 @@ export async function guardarPrediccion(
     throw new Error("Firestore no disponible");
   }
 
+  // Validación estricta de límite de 3 Turbos en la temporada 2027
+  const userPreds = await getPrediccionesPorUsuario(usuarioId);
+  const usedInOtherGps = countUsedTurbos2027(userPreds, grandPrixId);
+  const wantsTurbo = isValidTurboField(respuestas.turboField);
+
+  if (wantsTurbo && usedInOtherGps >= MAX_TURBOS_PER_SEASON) {
+    throw new Error(
+      `Ya utilizaste tus ${MAX_TURBOS_PER_SEASON} Turbos disponibles en la temporada 2027.`
+    );
+  }
+
+  const normalizedRespuestas: RespuestasPrediccion = {
+    ...respuestas,
+    pole:
+      respuestas.q3 && respuestas.q3.length > 0
+        ? respuestas.q3[0]
+        : respuestas.pole ?? null,
+    dnfCount:
+      respuestas.dnfCount !== undefined
+        ? respuestas.dnfCount
+        : respuestas.dnf ?? null,
+    dnf:
+      respuestas.dnfCount !== undefined
+        ? respuestas.dnfCount
+        : respuestas.dnf ?? null,
+    turboField: wantsTurbo ? respuestas.turboField : null,
+  };
+
   const id = `${usuarioId}_${grandPrixId}`;
   const prediccionRef = doc(db, "predicciones", id);
   const snap = await getDoc(prediccionRef);
@@ -211,13 +248,110 @@ export async function guardarPrediccion(
     usuario_id: usuarioId,
     userId: usuarioId,
     grand_prix_id: grandPrixId,
-    respuestas,
+    respuestas: normalizedRespuestas,
     updatedAt: serverTimestamp(),
     ...(snap.exists() ? {} : { createdAt: serverTimestamp() }),
   };
 
   await setDoc(prediccionRef, prediccionData, { merge: true });
+
+  // Sincronizar contador de Turbos usados en el perfil del usuario
+  const totalTurbosUsed = usedInOtherGps + (wantsTurbo ? 1 : 0);
+  await setDoc(
+    doc(db, "users", usuarioId),
+    {
+      turbos_usados_2027: totalTurbosUsed,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
   return prediccionData;
+}
+
+/**
+ * Configuración global de Temporada 2027 (campeones oficiales y bloqueo anual)
+ */
+export async function getSeason2027Config(): Promise<Season2027Config> {
+  if (!db) return {};
+  try {
+    const snap = await getDoc(doc(db, "season_config", "2027"));
+    if (snap.exists()) {
+      return snap.data() as Season2027Config;
+    }
+    return {};
+  } catch (err) {
+    console.warn("No se pudo leer season_config/2027:", err);
+    return {};
+  }
+}
+
+export async function saveSeason2027Config(
+  partial: Partial<Season2027Config>
+): Promise<void> {
+  if (!db) throw new Error("Firestore no disponible");
+  await setDoc(
+    doc(db, "season_config", "2027"),
+    {
+      ...partial,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+}
+
+/**
+ * Predicciones Anuales 2027 (Piloto Campeón + Escudería Campeona)
+ */
+export async function getAnnualPrediction2027(
+  userId: string
+): Promise<AnnualPrediction2027 | null> {
+  if (!db) return null;
+  try {
+    const snap = await getDoc(doc(db, "predicciones_anuales_2027", userId));
+    if (snap.exists()) {
+      return snap.data() as AnnualPrediction2027;
+    }
+    return null;
+  } catch (err) {
+    console.error("Error al leer predicción anual 2027:", err);
+    return null;
+  }
+}
+
+export async function getAllAnnualPredictions2027(): Promise<
+  AnnualPrediction2027[]
+> {
+  if (!db) return [];
+  try {
+    const snap = await getDocs(collection(db, "predicciones_anuales_2027"));
+    return snap.docs.map((d) => {
+      const data = d.data() as AnnualPrediction2027;
+      return { ...data, userId: data.userId || d.id };
+    });
+  } catch (err) {
+    console.error("Error al leer predicciones anuales 2027:", err);
+    return [];
+  }
+}
+
+export async function saveAnnualPrediction2027(
+  userId: string,
+  pilotoCampeon: string | null,
+  escuderiaCampeona: string | null
+): Promise<AnnualPrediction2027> {
+  if (!db) throw new Error("Firestore no disponible");
+  const ref = doc(db, "predicciones_anuales_2027", userId);
+  const existing = await getDoc(ref);
+  const payload: AnnualPrediction2027 = {
+    userId,
+    pilotoCampeon,
+    escuderiaCampeona,
+    updatedAt: serverTimestamp(),
+    ...(existing.exists() ? {} : { createdAt: serverTimestamp() }),
+  };
+  await setDoc(ref, payload, { merge: true });
+  return payload;
 }
 
 /**
@@ -372,12 +506,94 @@ export async function getAllUsuariosRanking(): Promise<UserProfile[]> {
 }
 
 /**
- * Guarda los Resultados Oficiales de un Grand Prix y ejecuta el Motor de Puntajes:
+ * Recalcula de forma 100% idempotente el puntaje global de todos los usuarios en 2027:
+ * Suma los puntos de todas las predicciones de GPs 2027 + los puntos de Predicciones Anuales 2027.
+ */
+export async function recalcularCampeonesAnualesYGlobales2027(
+  pilotoCampeonOficial: string | null,
+  escuderiaCampeonaOficial: string | null,
+  annualPredictionsLocked?: boolean
+): Promise<{ usuariosActualizados: number }> {
+  if (!db) throw new Error("Firestore no está inicializado.");
+
+  const configUpdate: Partial<Season2027Config> = {
+    pilotoCampeonOficial,
+    escuderiaCampeonaOficial,
+  };
+  if (typeof annualPredictionsLocked === "boolean") {
+    configUpdate.annualPredictionsLocked = annualPredictionsLocked;
+  }
+  await saveSeason2027Config(configUpdate);
+
+  const [usersSnap, predsSnap, annualsSnap] = await Promise.all([
+    getDocs(collection(db, "users")),
+    getDocs(collection(db, "predicciones")),
+    getDocs(collection(db, "predicciones_anuales_2027")),
+  ]);
+
+  const gpPtsByUser = new Map<string, number>();
+  predsSnap.docs.forEach((d) => {
+    const p = d.data() as Prediccion;
+    const uid = p.usuario_id || p.userId;
+    if (!uid || !p.grand_prix_id?.endsWith("-2027")) return;
+    const pts = typeof p.puntos_totales === "number" ? p.puntos_totales : 0;
+    gpPtsByUser.set(uid, (gpPtsByUser.get(uid) ?? 0) + pts);
+  });
+
+  const annualByUser = new Map<string, AnnualPrediction2027>();
+  annualsSnap.docs.forEach((d) => {
+    const a = d.data() as AnnualPrediction2027;
+    annualByUser.set(a.userId || d.id, a);
+  });
+
+  const seasonCfg: Season2027Config = {
+    pilotoCampeonOficial,
+    escuderiaCampeonaOficial,
+  };
+
+  const batch = writeBatch(db);
+  let usuariosActualizados = 0;
+
+  usersSnap.docs.forEach((uDoc) => {
+    const uid = uDoc.id;
+    const gpPts = gpPtsByUser.get(uid) ?? 0;
+    const annualPred = annualByUser.get(uid);
+    const annualScore = calcularPuntajeAnual2027(annualPred, seasonCfg);
+    const totalGlobal = gpPts + annualScore.total;
+
+    if (annualPred) {
+      batch.set(
+        doc(db!, "predicciones_anuales_2027", uid),
+        {
+          puntos_anuales: annualScore.total,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+
+    batch.set(
+      doc(db!, "users", uid),
+      {
+        puntaje_global: totalGlobal,
+        puntos_pronosticos_gp: gpPts,
+        puntos_anuales_2027: annualScore.total,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    usuariosActualizados += 1;
+  });
+
+  await batch.commit();
+  return { usuariosActualizados };
+}
+
+/**
+ * Guarda los Resultados Oficiales de un Grand Prix y ejecuta el Motor de Puntajes 2027 (100% Idempotente):
  * 1. Actualiza `grand_prix/{grandPrixId}` con `resultados_oficiales` y `estado: "finalizado"`.
- * 2. Cruza los resultados con todas las predicciones de ese GP en `predicciones`.
- * 3. Otorga +1 punto extra al único ganador de la Vuelta Rápida semanal de ese GP.
- * 4. Actualiza `puntos_totales` y `desglose_puntos` en cada predicción evaluada.
- * 5. Recalcula y actualiza el `puntaje_global` de cada usuario en la colección `users`.
+ * 2. Recalcula desde cero todas las predicciones de ese GP con `calcularPuntajePrediccion` + bono +1 Vuelta Rápida.
+ * 3. Recalcula el `puntaje_global` de cada usuario sumando GPs 2027 + Predicciones Anuales 2027.
  */
 export async function guardarResultadosYCalcularPuntajes(
   gp: GrandPrix,
@@ -395,6 +611,22 @@ export async function guardarResultadosYCalcularPuntajes(
     throw new Error("Firestore no está inicializado.");
   }
 
+  const normalizedResults: ResultadosOficiales = {
+    ...resultados,
+    pole:
+      Array.isArray(resultados.q3) && resultados.q3.length > 0
+        ? resultados.q3[0]
+        : resultados.pole ?? null,
+    dnfCount:
+      resultados.dnfCount !== undefined
+        ? resultados.dnfCount
+        : resultados.dnf ?? null,
+    dnf:
+      resultados.dnfCount !== undefined
+        ? resultados.dnfCount
+        : resultados.dnf ?? null,
+  };
+
   // 1. Guardar resultados oficiales en el documento del GP
   const gpRef = doc(db, "grand_prix", gp.id);
   await setDoc(
@@ -402,47 +634,53 @@ export async function guardarResultadosYCalcularPuntajes(
     {
       ...gp,
       estado: "finalizado",
-      resultados_oficiales: resultados,
+      resultados_oficiales: normalizedResults,
       updatedAt: serverTimestamp(),
     },
     { merge: true }
   );
 
-  // 2. Obtener todas las predicciones y TODOS los ganadores (incluyendo empates) de Vuelta Rápida de este GP
-  const [allPredsSnap, vrWinners] = await Promise.all([
+  // 2. Obtener todas las predicciones, ganadores de Vuelta Rápida, config anual y predicciones anuales
+  const [allPredsSnap, vrWinners, seasonCfg, annualsSnap] = await Promise.all([
     getDocs(collection(db, "predicciones")),
     getGanadoresVueltaRapidaSemanal(gp.id),
+    getSeason2027Config(),
+    getDocs(collection(db, "predicciones_anuales_2027")),
   ]);
   const allPreds = allPredsSnap.docs.map((d) => d.data() as Prediccion);
   const vrWinnerIds = new Set(vrWinners.map((w) => w.userId));
+  const annualByUser = new Map<string, AnnualPrediction2027>();
+  annualsSnap.docs.forEach((d) => {
+    const a = d.data() as AnnualPrediction2027;
+    annualByUser.set(a.userId || d.id, a);
+  });
 
   const batch = writeBatch(db);
   let prediccionesEvaluadas = 0;
 
-  // Mapa de usuario_id -> suma total de puntos en todos los GPs
+  // Mapa de usuario_id -> suma total de puntos en todos los GPs 2027
   const totalPorUsuario = new Map<string, number>();
   const puntosGpPorUsuario = new Map<string, number>();
   const usersWithPredInThisGp = new Set<string>();
 
   for (const pred of allPreds) {
     const predUid = pred.usuario_id || pred.userId;
-    if (!predUid) continue;
+    if (!predUid || !pred.grand_prix_id?.endsWith("-2027")) continue;
     let puntosDeEstaPred = pred.puntos_totales ?? 0;
 
     if (pred.grand_prix_id === gp.id) {
       usersWithPredInThisGp.add(predUid);
       const calc = calcularPuntajePrediccion(
         pred.respuestas,
-        resultados,
+        normalizedResults,
         gp.isSprint
       );
-      // Idempotente: recalcula siempre desde cero; otorga +1 a TODOS los empatados en el puntaje máximo de Vuelta Rápida
       const isVrWinner = vrWinnerIds.has(predUid);
       const bonusVr = isVrWinner ? 1 : 0;
       const puntosConBonus = calc.puntos_totales + bonusVr;
       const desgloseConBonus = {
         ...calc.desglose_puntos,
-        especiales_total: calc.desglose_puntos.especiales_total + bonusVr,
+        bonus_vuelta_rapida: bonusVr,
       };
 
       puntosDeEstaPred = puntosConBonus;
@@ -467,7 +705,7 @@ export async function guardarResultadosYCalcularPuntajes(
   }
 
   // Si algún ganador empatado de Vuelta Rápida no envió predicción en este GP,
-  // creamos/actualizamos su registro de bono de Vuelta Rápida en predicciones (idempotente) para que sume su +1
+  // creamos/actualizamos su registro de bono de Vuelta Rápida en predicciones (idempotente)
   for (const winner of vrWinners) {
     if (!usersWithPredInThisGp.has(winner.userId)) {
       const predId = `${winner.userId}_${gp.id}`;
@@ -483,26 +721,28 @@ export async function guardarResultadosYCalcularPuntajes(
           puntos_totales: 1,
           bonus_vuelta_rapida: 1,
           desglose_puntos: {
-            q1: 0,
-            q2: 0,
-            q3_top10: 0,
-            q3_exactos: 0,
-            q3_pole_bonus: 0,
-            q3_total: 0,
+            qualy_exactos: 0,
+            qualy_pole_bonus: 0,
+            qualy_total: 0,
             carrera_p1: 0,
             carrera_p2: 0,
             carrera_p3: 0,
+            posicion_colapinto: 0,
+            dnfCount: 0,
+            vuelta_rapida: 0,
+            piloto_del_dia: 0,
+            escuderia: 0,
+            safetyCar: 0,
+            carrera_base_total: 0,
+            turbo_field: null,
+            turbo_bonus: 0,
             carrera_total: 0,
             sprint_pole: 0,
             sprint_p1: 0,
             sprint_p2: 0,
             sprint_p3: 0,
             sprint_total: 0,
-            dnf: 0,
-            escuderia: 0,
-            piloto_del_dia: 0,
-            posicion_colapinto: 0,
-            especiales_total: 1,
+            bonus_vuelta_rapida: 1,
           },
           calculadoAt: serverTimestamp(),
         },
@@ -514,20 +754,27 @@ export async function guardarResultadosYCalcularPuntajes(
     }
   }
 
-  // 3. Actualizar resumen de pronósticos en cada usuario sin sobrescribir su puntaje_global histórico
+  // 3. Actualizar puntaje_global (GPs 2027 + Predicciones Anuales 2027)
   const resumenUsuarios: Array<{
     usuario_id: string;
     puntos_gp: number;
     nuevo_puntaje_global: number;
   }> = [];
 
-  for (const [uid, nuevoTotal] of Array.from(totalPorUsuario.entries())) {
+  for (const [uid, totalGps] of Array.from(totalPorUsuario.entries())) {
+    const annualScore = calcularPuntajeAnual2027(
+      annualByUser.get(uid),
+      seasonCfg
+    );
+    const nuevoTotal = totalGps + annualScore.total;
+
     const userRef = doc(db, "users", uid);
     batch.set(
       userRef,
       {
         puntaje_global: nuevoTotal,
-        puntos_pronosticos_gp: nuevoTotal,
+        puntos_pronosticos_gp: totalGps,
+        puntos_anuales_2027: annualScore.total,
         updatedAt: serverTimestamp(),
       },
       { merge: true }

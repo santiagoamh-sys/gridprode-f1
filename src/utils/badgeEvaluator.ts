@@ -4,7 +4,11 @@ import {
   Prediccion,
 } from "@/types/f1";
 import { INITIAL_PILOTOS } from "@/data/f1InitialData";
-import { normalizeDriverList, normalizeDnfCount } from "@/lib/scoringEngine";
+import {
+  normalizeDriverList,
+  normalizeDnfCount,
+  normalizeSafetyCar,
+} from "@/lib/scoringEngine";
 
 /**
  * Representa los resultados oficiales de la carrera necesarios para evaluar insignias.
@@ -25,6 +29,7 @@ export interface OfficialRaceResults {
   dnf_drivers?: string[] | null;
   posicion_colapinto?: number | null;
   vuelta_rapida?: string | null;
+  safetyCar?: boolean | null;
   isSprint?: boolean;
   sprintPole?: string | null;
   sprintP1?: string | null;
@@ -50,6 +55,7 @@ export interface UserRacePrediction {
   dnfCount?: number | null;
   posicion_colapinto?: number | null;
   vuelta_rapida?: string | null;
+  safetyCar?: boolean | null;
   sprintPole?: string | null;
   sprintP1?: string | null;
   sprintP2?: string | null;
@@ -171,8 +177,10 @@ function extractPredictionData(userPrediction: UserRacePrediction) {
   const pole = normalizeUpper(resp.pole) || (q3.length > 0 ? q3[0] : null);
 
   const piloto_del_dia = normalizeUpper(resp.piloto_del_dia);
+  const vuelta_rapida = normalizeUpper(resp.vuelta_rapida);
   const escuderia = normalizeUpper(resp.escuderia);
-  const dnf = normalizeDnfCount(resp.dnf ?? resp.dnfCount);
+  const dnf = normalizeDnfCount(resp.dnfCount ?? resp.dnf);
+  const safetyCar = normalizeSafetyCar(resp.safetyCar);
 
   let posicion_colapinto: number | null = null;
   if (resp.posicion_colapinto !== undefined && resp.posicion_colapinto !== null) {
@@ -208,8 +216,10 @@ function extractPredictionData(userPrediction: UserRacePrediction) {
     p3,
     pole,
     piloto_del_dia,
+    vuelta_rapida,
     escuderia,
     dnf,
+    safetyCar,
     posicion_colapinto,
     sprintPole,
     sprintP1,
@@ -230,8 +240,10 @@ function extractOfficialData(officialResults: OfficialRaceResults) {
 
   const pole = normalizeUpper(officialResults.pole) || (q3.length > 0 ? q3[0] : null);
   const piloto_del_dia = normalizeUpper(officialResults.piloto_del_dia);
+  const vuelta_rapida = normalizeUpper(officialResults.vuelta_rapida);
   const escuderia = normalizeUpper(officialResults.escuderia);
-  const dnf = normalizeDnfCount(officialResults.dnf ?? officialResults.dnfCount);
+  const dnf = normalizeDnfCount(officialResults.dnfCount ?? (typeof officialResults.dnf === "number" ? officialResults.dnf : null));
+  const safetyCar = normalizeSafetyCar(officialResults.safetyCar);
 
   let posicion_colapinto: number | null = null;
   if (
@@ -267,8 +279,10 @@ function extractOfficialData(officialResults: OfficialRaceResults) {
     p3,
     pole,
     piloto_del_dia,
+    vuelta_rapida,
     escuderia,
     dnf,
+    safetyCar,
     dnfDrivers,
     posicion_colapinto,
     isSprint,
@@ -366,19 +380,19 @@ export function evaluateSingleGpBadges(
       u.sprintP3 && o.sprintP3 && u.sprintP3 === o.sprintP3
   );
 
-  // 8. Pleno Perfecto: acertar TODOS los puntos posibles en el fin de semana (100% de campos puntuables)
-  const q1Perfect = setsEqualExact(u.q1, o.q1, 6);
-  const q2Perfect = setsEqualExact(u.q2, o.q2, 6);
+  // 8. Pleno Perfecto (Esquema 2027): acertar TODOS los puntos posibles en el fin de semana
   const q3Perfect = arraysEqualExact(u.q3, o.q3, 10);
+  const vrPerfect = Boolean(u.vuelta_rapida && o.vuelta_rapida && u.vuelta_rapida === o.vuelta_rapida);
+  const scPerfect = u.safetyCar !== null && o.safetyCar !== null && u.safetyCar === o.safetyCar;
   const sprintPerfect = !o.isSprint || maestro_del_sprint;
   const pleno_perfecto = Boolean(
-    q1Perfect &&
-      q2Perfect &&
-      q3Perfect &&
+    q3Perfect &&
       ojo_clinico &&
       el_estratega &&
       oraculo_del_caos &&
       pulso_argento &&
+      vrPerfect &&
+      scPerfect &&
       sprintPerfect
   );
 

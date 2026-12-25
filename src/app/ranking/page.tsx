@@ -8,13 +8,16 @@ import { useF1Data, filterGrandPrixFromSingapore } from "@/context/F1DataContext
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
 import {
+  getAllAnnualPredictions2027,
   getAllPredicciones,
   getGrandPrixList,
   getGanadorVueltaRapidaSemanal,
+  getSeason2027Config,
   VueltaRapidaWinner,
 } from "@/lib/firebase/f1Service";
+import { calcularPuntajeAnual2027 } from "@/lib/scoringEngine";
 import { UserProfile } from "@/types/auth";
-import { Prediccion, DesglosePuntos } from "@/types/f1";
+import { AnnualPrediction2027, Prediccion, DesglosePuntos } from "@/types/f1";
 import {
   Medal,
   Trophy,
@@ -88,11 +91,16 @@ function RankingContent() {
         } as UserProfile;
       });
 
-      // PASO 2: Fetch de Predicciones Segundo: Luego, obtén las predicciones/resultados.
-      const [preds, allGps] = await Promise.all([
+      // PASO 2: Fetch de Predicciones, GPs, Predicciones Anuales y Config 2027
+      const [preds, allGps, annualPreds, seasonCfg] = await Promise.all([
         getAllPredicciones(),
         getGrandPrixList(),
+        getAllAnnualPredictions2027(),
+        getSeason2027Config(),
       ]);
+
+      const annualByUser = new Map<string, AnnualPrediction2027>();
+      annualPreds.forEach((a) => annualByUser.set(a.userId, a));
 
       const activeGps = filterGrandPrixFromSingapore(allGps);
 
@@ -171,13 +179,18 @@ function RankingContent() {
           }
         });
 
-        // Total de Temporada 2027: estrictamente la suma de los puntos obtenidos en los GPs
-        const total = puntos_gps;
+        // Total de Temporada 2027: GPs 2027 + Predicciones Anuales 2027 (25 pts c/u = máx. 50 pts)
+        const puntos_anuales = calcularPuntajeAnual2027(
+          annualByUser.get(userData.uid),
+          seasonCfg
+        ).total;
+        const total = puntos_gps + puntos_anuales;
 
         return {
           ...userData,
           profile: userData,
           puntos_gps,
+          puntos_anuales,
           total,
           gps: puntos_gps,
           puntosGPs: puntos_gps,
@@ -466,48 +479,12 @@ function RankingContent() {
                               | DesglosePuntos
                               | undefined;
 
-                            // Cálculos de desglose unificado
-                            const ptsPodio = Number(d?.carrera_total) || 0;
-                            const ptsVueltaRapidaCarrera =
-                              (d as any)?.vuelta_rapida !== undefined
-                                ? Number((d as any).vuelta_rapida) || 0
-                                : pred?.respuestas?.vuelta_rapida &&
-                                  gp.resultados_oficiales?.vuelta_rapida &&
-                                  pred.respuestas.vuelta_rapida ===
-                                    gp.resultados_oficiales.vuelta_rapida
-                                ? 1
-                                : 0;
-                            const ptsPilotoDelDia =
-                              Number(d?.piloto_del_dia) || 0;
-                            const ptsColapinto =
-                              Number(d?.posicion_colapinto) || 0;
-                            const ptsDnf = Number(d?.dnf) || 0;
-                            const ptsEscuderia = Number(d?.escuderia) || 0;
-
-                            const rawEspeciales =
-                              d &&
-                              (d.piloto_del_dia !== undefined ||
-                                d.posicion_colapinto !== undefined ||
-                                d.dnf !== undefined ||
-                                d.escuderia !== undefined)
-                                ? ptsPilotoDelDia +
-                                  ptsColapinto +
-                                  ptsDnf +
-                                  ptsEscuderia
-                                : Math.max(
-                                    0,
-                                    (Number(d?.especiales_total) || 0) -
-                                      (scoreDetail?.bonoVr || (wonVr ? 1 : 0))
-                                  );
-
-                            // Caja CARRERA: Podio (P1, P2, P3) + VR Carrera + DOTD + Colapinto + DNF + Escudería
-                            const puntosCarrera =
-                              ptsPodio + ptsVueltaRapidaCarrera + rawEspeciales;
-
-                            // Caja SPRINT: Pole, P1, P2 y P3 de Sprint
+                            // Desglose 2027 limpio: Qualy, Carrera (base), Turbo ⚡, Sprint, Extras (VR Minijuego)
+                            const puntosQualy = Number(d?.qualy_total) || 0;
+                            const puntosCarreraBase =
+                              Number(d?.carrera_base_total) || 0;
+                            const puntosTurbo = Number(d?.turbo_bonus) || 0;
                             const puntosSprint = Number(d?.sprint_total) || 0;
-
-                            // Caja EXTRAS: Únicamente puntos extra ganados en el minijuego semanal de Vuelta Rápida
                             const puntosExtras =
                               scoreDetail?.bonoVr !== undefined
                                 ? scoreDetail.bonoVr
@@ -559,44 +536,39 @@ function RankingContent() {
 
                                 {d ? (
                                   <div className="space-y-1.5">
-                                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 pt-1 text-[11px]">
-                                      <div className="bg-[#15151E] p-1.5 rounded text-center">
-                                        <span className="block text-[9px] text-[#8E8E93] uppercase">
-                                          Q1
+                                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 pt-1 text-[11px] tabular-nums">
+                                      <div className="bg-[#0B0D12] border border-[#232A38] p-1.5 rounded-lg text-center">
+                                        <span className="block text-[9px] text-slate-400 uppercase">
+                                          Qualy
                                         </span>
                                         <strong className="font-mono text-white">
-                                          {d.q1 ?? 0}
+                                          {puntosQualy}
                                         </strong>
                                       </div>
-                                      <div className="bg-[#15151E] p-1.5 rounded text-center">
-                                        <span className="block text-[9px] text-[#8E8E93] uppercase">
-                                          Q2
-                                        </span>
-                                        <strong className="font-mono text-white">
-                                          {d.q2 ?? 0}
-                                        </strong>
-                                      </div>
-                                      <div className="bg-[#15151E] p-1.5 rounded text-center">
-                                        <span className="block text-[9px] text-[#8E8E93] uppercase">
-                                          Q3
-                                        </span>
-                                        <strong className="font-mono text-white">
-                                          {d.q3_total ?? 0}
-                                        </strong>
-                                      </div>
-                                      <div
-                                        className="bg-[#15151E] p-1.5 rounded text-center"
-                                        title={`Carrera: Podio (${ptsPodio}) + VR Carrera (${ptsVueltaRapidaCarrera}) + DOTD (${ptsPilotoDelDia}) + Colapinto (${ptsColapinto}) + DNF (${ptsDnf}) + Escudería (${ptsEscuderia})`}
-                                      >
-                                        <span className="block text-[9px] text-[#8E8E93] uppercase">
+                                      <div className="bg-[#0B0D12] border border-[#232A38] p-1.5 rounded-lg text-center">
+                                        <span className="block text-[9px] text-slate-400 uppercase">
                                           Carrera
                                         </span>
                                         <strong className="font-mono text-white">
-                                          {puntosCarrera}
+                                          {puntosCarreraBase}
                                         </strong>
                                       </div>
-                                      <div className="bg-[#15151E] p-1.5 rounded text-center">
-                                        <span className="block text-[9px] text-[#8E8E93] uppercase">
+                                      <div className="bg-[#0B0D12] border border-amber-400/25 p-1.5 rounded-lg text-center">
+                                        <span className="block text-[9px] text-amber-300 uppercase">
+                                          ⚡ Turbo
+                                        </span>
+                                        <strong
+                                          className={`font-mono ${
+                                            puntosTurbo > 0
+                                              ? "text-amber-300 font-black"
+                                              : "text-slate-400"
+                                          }`}
+                                        >
+                                          {puntosTurbo > 0 ? `+${puntosTurbo}` : "0"}
+                                        </strong>
+                                      </div>
+                                      <div className="bg-[#0B0D12] border border-[#232A38] p-1.5 rounded-lg text-center">
+                                        <span className="block text-[9px] text-slate-400 uppercase">
                                           Sprint
                                         </span>
                                         <strong className="font-mono text-white">
@@ -604,10 +576,10 @@ function RankingContent() {
                                         </strong>
                                       </div>
                                       <div
-                                        className="bg-[#15151E] p-1.5 rounded text-center"
+                                        className="bg-[#0B0D12] border border-[#232A38] p-1.5 rounded-lg text-center"
                                         title="Puntos extra ganados en el minijuego semanal de Vuelta Rápida"
                                       >
-                                        <span className="block text-[9px] text-[#8E8E93] uppercase">
+                                        <span className="block text-[9px] text-slate-400 uppercase">
                                           Extras
                                         </span>
                                         <strong

@@ -1,28 +1,38 @@
 "use client";
 
 import React, { createContext, useContext, useState, useCallback } from "react";
-import { GrandPrix, RespuestasPrediccion } from "@/types/f1";
+import {
+  GrandPrix,
+  MAX_TURBOS_PER_SEASON,
+  RespuestasPrediccion,
+  TurboField,
+} from "@/types/f1";
 import { useAuth } from "@/context/AuthContext";
 import {
   getPrediccionUsuario,
+  getPrediccionesPorUsuario,
   guardarPrediccion,
 } from "@/lib/firebase/f1Service";
 import {
-  normalizeDriverList,
+  countUsedTurbos2027,
+  isValidTurboField,
   normalizeDnfCount,
+  normalizeDriverList,
+  normalizeSafetyCar,
 } from "@/lib/scoringEngine";
 
 export interface WizardState {
-  q1Eliminated: string[]; // 6 pilotos
-  q2Eliminated: string[]; // 6 pilotos
-  q3Grid: (string | null)[]; // 10 casilleros (índice 0 = P1 Pole, índice 9 = P10)
+  q3Grid: (string | null)[]; // Top 10 Qualy (índice 0 = P1 Pole, índice 9 = P10)
   p1: string | null;
   p2: string | null;
   p3: string | null;
-  dnfCount: number | null;
-  escuderiaId: string | null;
-  pilotoDelDiaId: string | null;
   posicionColapinto: number | null; // 1..22 o 0 (DNF)
+  dnfCount: number | null; // Número entero exacto >= 0
+  vueltaRapidaId: string | null;
+  pilotoDelDiaId: string | null;
+  escuderiaId: string | null;
+  safetyCar: boolean | null;
+  turboField: TurboField | null;
   sprintPole: string | null;
   sprintP1: string | null;
   sprintP2: string | null;
@@ -30,16 +40,17 @@ export interface WizardState {
 }
 
 const createInitialWizardState = (): WizardState => ({
-  q1Eliminated: [],
-  q2Eliminated: [],
   q3Grid: Array(10).fill(null),
   p1: null,
   p2: null,
   p3: null,
-  dnfCount: 2,
-  escuderiaId: null,
-  pilotoDelDiaId: null,
   posicionColapinto: 10,
+  dnfCount: 2,
+  vueltaRapidaId: null,
+  pilotoDelDiaId: null,
+  escuderiaId: null,
+  safetyCar: null,
+  turboField: null,
   sprintPole: null,
   sprintP1: null,
   sprintP2: null,
@@ -54,23 +65,27 @@ interface PredictionWizardContextType {
   state: WizardState;
   loadingExisting: boolean;
   submitting: boolean;
+  submitError: string | null;
   isLockedByTime: boolean;
   minutesUntilLock: number | null;
+  turbosUsedInOtherGps: number;
+  turbosRemaining: number;
+  canUseTurbo: boolean;
   openWizard: (gp: GrandPrix) => Promise<void>;
   closeWizard: () => void;
   goToStep: (step: number) => void;
   nextStep: () => void;
   prevStep: () => void;
-  toggleQ1Driver: (driverId: string) => void;
-  toggleQ2Driver: (driverId: string) => void;
   assignQ3Position: (positionIndex: number, driverId: string | null) => void;
-  autoFillRemainingQ3: (availableDrivers: string[]) => void;
   clearQ3Grid: () => void;
   assignRacePodium: (slot: "p1" | "p2" | "p3", driverId: string | null) => void;
-  setDnfCount: (count: number | null) => void;
-  setEscuderiaId: (teamId: string | null) => void;
-  setPilotoDelDiaId: (driverId: string | null) => void;
   setPosicionColapinto: (pos: number | null) => void;
+  setDnfCount: (count: number | null) => void;
+  setVueltaRapidaId: (driverId: string | null) => void;
+  setPilotoDelDiaId: (driverId: string | null) => void;
+  setEscuderiaId: (teamId: string | null) => void;
+  setSafetyCar: (val: boolean | null) => void;
+  toggleTurboField: (field: TurboField) => void;
   assignSprintField: (
     slot: "sprintPole" | "sprintP1" | "sprintP2" | "sprintP3",
     driverId: string | null
@@ -93,11 +108,13 @@ export const PredictionWizardProvider: React.FC<{
   const [state, setState] = useState<WizardState>(createInitialWizardState);
   const [loadingExisting, setLoadingExisting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [turbosUsedInOtherGps, setTurbosUsedInOtherGps] = useState(0);
 
-  // Total de pasos: 7 para GP normal, 8 si tiene carrera Sprint
-  const totalSteps = activeGp?.isSprint ? 8 : 7;
+  // Pasos 2027: 1 Qualy Top 10, 2 Carrera Principal + Colapa + DNF, 3 Carrera Especiales + SC, (4 Sprint si aplica)
+  const totalSteps = activeGp?.isSprint ? 4 : 3;
 
-  // Bloqueo si faltan menos de 60 minutos para qualyStartTime
+  // Regla de cierre: cierra al arrancar Qualy (o Sprint Qualy si isSprint === true) — 60 min antes
   const qualyTimeMs = activeGp
     ? new Date(activeGp.qualyStartTime).getTime()
     : null;
@@ -111,45 +128,55 @@ export const PredictionWizardProvider: React.FC<{
     activeGp?.estado === "cancelado" ||
     (diffMinutes !== null && diffMinutes < 60);
 
+  const turbosUsedTotal =
+    turbosUsedInOtherGps + (state.turboField ? 1 : 0);
+  const turbosRemaining = Math.max(0, MAX_TURBOS_PER_SEASON - turbosUsedTotal);
+  const canUseTurbo =
+    !isLockedByTime &&
+    (turbosUsedInOtherGps < MAX_TURBOS_PER_SEASON);
+
   const openWizard = useCallback(
     async (gp: GrandPrix) => {
       setActiveGp(gp);
       setCurrentStep(1);
       setState(createInitialWizardState());
+      setSubmitError(null);
       setIsOpen(true);
 
       if (!user) return;
       try {
         setLoadingExisting(true);
-        const existing = await getPrediccionUsuario(user.uid, gp.id);
+        const [existing, allUserPreds] = await Promise.all([
+          getPrediccionUsuario(user.uid, gp.id),
+          getPrediccionesPorUsuario(user.uid),
+        ]);
+
+        const usedElsewhere = countUsedTurbos2027(allUserPreds, gp.id);
+        setTurbosUsedInOtherGps(usedElsewhere);
+
         if (existing?.respuestas) {
           const r = existing.respuestas;
-          const q1List = normalizeDriverList(r.q1).slice(0, 6);
-          const q2List = normalizeDriverList(r.q2)
-            .filter((id) => !q1List.includes(id))
-            .slice(0, 6);
-          const rawQ3 = normalizeDriverList(r.q3).filter(
-            (id) => !q1List.includes(id) && !q2List.includes(id)
-          );
+          const rawQ3 = normalizeDriverList(r.q3).slice(0, 10);
           const q3Slots: (string | null)[] = Array(10)
             .fill(null)
             .map((_, idx) => rawQ3[idx] || null);
 
           setState({
-            q1Eliminated: q1List,
-            q2Eliminated: q2List,
             q3Grid: q3Slots,
             p1: r.p1 || null,
             p2: r.p2 || null,
             p3: r.p3 || null,
-            dnfCount: normalizeDnfCount(r.dnf) ?? 2,
-            escuderiaId: r.escuderia || null,
-            pilotoDelDiaId: r.piloto_del_dia || null,
             posicionColapinto:
               r.posicion_colapinto !== null &&
               r.posicion_colapinto !== undefined
                 ? Number(r.posicion_colapinto)
                 : 10,
+            dnfCount: normalizeDnfCount(r.dnfCount ?? r.dnf) ?? 2,
+            vueltaRapidaId: r.vuelta_rapida || null,
+            pilotoDelDiaId: r.piloto_del_dia || null,
+            escuderiaId: r.escuderia || null,
+            safetyCar: normalizeSafetyCar(r.safetyCar),
+            turboField: isValidTurboField(r.turboField) ? r.turboField : null,
             sprintPole: r.sprintPole || null,
             sprintP1: r.sprintP1 || null,
             sprintP2: r.sprintP2 || null,
@@ -169,77 +196,15 @@ export const PredictionWizardProvider: React.FC<{
     setIsOpen(false);
     setActiveGp(null);
     setCurrentStep(1);
+    setSubmitError(null);
   }, []);
 
-  // Paso 1: Seleccionar 6 eliminados en Q1 (con exclusión en cascada hacia Q2 y Q3)
-  const toggleQ1Driver = useCallback((driverId: string) => {
-    setState((prev) => {
-      const exists = prev.q1Eliminated.includes(driverId);
-      let nextQ1: string[];
-      if (exists) {
-        nextQ1 = prev.q1Eliminated.filter((id) => id !== driverId);
-      } else {
-        if (prev.q1Eliminated.length >= 6) return prev;
-        nextQ1 = [...prev.q1Eliminated, driverId];
-      }
-
-      // Regla estricta de exclusión: eliminar de Q2 y Q3 si fue marcado en Q1
-      const nextQ2 = prev.q2Eliminated.filter((id) => !nextQ1.includes(id));
-      const nextQ3 = prev.q3Grid.map((id) =>
-        id && nextQ1.includes(id) ? null : id
-      );
-
-      return {
-        ...prev,
-        q1Eliminated: nextQ1,
-        q2Eliminated: nextQ2,
-        q3Grid: nextQ3,
-      };
-    });
-  }, []);
-
-  // Paso 2: Seleccionar 6 eliminados en Q2 (excluyendo los de Q1 y limpiando Q3)
-  const toggleQ2Driver = useCallback((driverId: string) => {
-    setState((prev) => {
-      // No permitir si está en Q1
-      if (prev.q1Eliminated.includes(driverId)) return prev;
-
-      const exists = prev.q2Eliminated.includes(driverId);
-      let nextQ2: string[];
-      if (exists) {
-        nextQ2 = prev.q2Eliminated.filter((id) => id !== driverId);
-      } else {
-        if (prev.q2Eliminated.length >= 6) return prev;
-        nextQ2 = [...prev.q2Eliminated, driverId];
-      }
-
-      // Regla estricta de exclusión: eliminar de Q3 si fue marcado en Q2
-      const nextQ3 = prev.q3Grid.map((id) =>
-        id && nextQ2.includes(id) ? null : id
-      );
-
-      return {
-        ...prev,
-        q2Eliminated: nextQ2,
-        q3Grid: nextQ3,
-      };
-    });
-  }, []);
-
-  // Paso 3: Asignar posición exacta del 1 (Pole) al 10 en Q3
+  // Paso 1: Asignar posición exacta P1..P10 en Qualy Top 10
   const assignQ3Position = useCallback(
     (positionIndex: number, driverId: string | null) => {
       setState((prev) => {
-        if (
-          driverId &&
-          (prev.q1Eliminated.includes(driverId) ||
-            prev.q2Eliminated.includes(driverId))
-        ) {
-          return prev;
-        }
         const nextGrid = [...prev.q3Grid];
         if (driverId) {
-          // Si el piloto ya estaba en otra posición de Q3, liberarla (mutuamente excluyente)
           for (let i = 0; i < nextGrid.length; i++) {
             if (nextGrid[i] === driverId) {
               nextGrid[i] = null;
@@ -247,46 +212,21 @@ export const PredictionWizardProvider: React.FC<{
           }
         }
         nextGrid[positionIndex] = driverId;
-        return {
-          ...prev,
-          q3Grid: nextGrid,
-        };
+        return { ...prev, q3Grid: nextGrid };
       });
     },
     []
   );
 
-  const autoFillRemainingQ3 = useCallback((availableDrivers: string[]) => {
-    setState((prev) => {
-      const nextGrid = [...prev.q3Grid];
-      const used = new Set(nextGrid.filter(Boolean) as string[]);
-      const remaining = availableDrivers.filter((id) => !used.has(id));
-      let remIdx = 0;
-      for (let i = 0; i < 10; i++) {
-        if (!nextGrid[i] && remIdx < remaining.length) {
-          nextGrid[i] = remaining[remIdx++];
-        }
-      }
-      return { ...prev, q3Grid: nextGrid };
-    });
-  }, []);
-
   const clearQ3Grid = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      q3Grid: Array(10).fill(null),
-    }));
+    setState((prev) => ({ ...prev, q3Grid: Array(10).fill(null) }));
   }, []);
 
-  // Paso 5: Podio Carrera Principal (P1, P2, P3 mutuamente excluyentes)
+  // Paso 2: Podio Carrera Principal (P1, P2, P3 mutuamente excluyentes)
   const assignRacePodium = useCallback(
     (slot: "p1" | "p2" | "p3", driverId: string | null) => {
       setState((prev) => {
-        const next = {
-          p1: prev.p1,
-          p2: prev.p2,
-          p3: prev.p3,
-        };
+        const next = { p1: prev.p1, p2: prev.p2, p3: prev.p3 };
         if (driverId) {
           if (next.p1 === driverId) next.p1 = null;
           if (next.p2 === driverId) next.p2 = null;
@@ -299,23 +239,52 @@ export const PredictionWizardProvider: React.FC<{
     []
   );
 
-  const setDnfCount = useCallback((count: number | null) => {
-    setState((prev) => ({ ...prev, dnfCount: count }));
+  const setPosicionColapinto = useCallback((pos: number | null) => {
+    setState((prev) => ({ ...prev, posicionColapinto: pos }));
   }, []);
 
-  const setEscuderiaId = useCallback((teamId: string | null) => {
-    setState((prev) => ({ ...prev, escuderiaId: teamId }));
+  const setDnfCount = useCallback((count: number | null) => {
+    setState((prev) => ({
+      ...prev,
+      dnfCount:
+        count === null || !Number.isFinite(count)
+          ? null
+          : Math.max(0, Math.min(22, Math.floor(count))),
+    }));
+  }, []);
+
+  const setVueltaRapidaId = useCallback((driverId: string | null) => {
+    setState((prev) => ({ ...prev, vueltaRapidaId: driverId }));
   }, []);
 
   const setPilotoDelDiaId = useCallback((driverId: string | null) => {
     setState((prev) => ({ ...prev, pilotoDelDiaId: driverId }));
   }, []);
 
-  const setPosicionColapinto = useCallback((pos: number | null) => {
-    setState((prev) => ({ ...prev, posicionColapinto: pos }));
+  const setEscuderiaId = useCallback((teamId: string | null) => {
+    setState((prev) => ({ ...prev, escuderiaId: teamId }));
   }, []);
 
-  // Paso 8: Sprint (sprintP1, sprintP2, sprintP3 mutuamente excluyentes entre sí; sprintPole independiente)
+  const setSafetyCar = useCallback((val: boolean | null) => {
+    setState((prev) => ({ ...prev, safetyCar: val }));
+  }, []);
+
+  const toggleTurboField = useCallback(
+    (field: TurboField) => {
+      if (isLockedByTime) return;
+      setState((prev) => {
+        if (prev.turboField === field) {
+          return { ...prev, turboField: null };
+        }
+        if (turbosUsedInOtherGps >= MAX_TURBOS_PER_SEASON) {
+          return prev;
+        }
+        return { ...prev, turboField: field };
+      });
+    },
+    [isLockedByTime, turbosUsedInOtherGps]
+  );
+
   const assignSprintField = useCallback(
     (
       slot: "sprintPole" | "sprintP1" | "sprintP2" | "sprintP3",
@@ -343,35 +312,27 @@ export const PredictionWizardProvider: React.FC<{
   const canProceedCurrentStep = useCallback((): boolean => {
     switch (currentStep) {
       case 1:
-        return state.q1Eliminated.length === 6;
+        return (
+          state.q3Grid.length === 10 &&
+          state.q3Grid.every((id) => Boolean(id))
+        );
       case 2:
-        return state.q2Eliminated.length === 6;
-      case 3:
         return (
-          state.q3Grid.length === 10 &&
-          state.q3Grid.every((id) => Boolean(id))
-        );
-      case 4:
-        return (
-          state.q3Grid.length === 10 &&
-          state.q3Grid.every((id) => Boolean(id))
-        );
-      case 5:
-        return Boolean(state.p1 && state.p2 && state.p3);
-      case 6:
-        return (
-          state.dnfCount !== null &&
-          state.dnfCount >= 0 &&
-          Boolean(state.escuderiaId)
-        );
-      case 7:
-        return (
-          Boolean(state.pilotoDelDiaId) &&
+          Boolean(state.p1 && state.p2 && state.p3) &&
           state.posicionColapinto !== null &&
           state.posicionColapinto >= 0 &&
-          state.posicionColapinto <= 22
+          state.posicionColapinto <= 22 &&
+          state.dnfCount !== null &&
+          state.dnfCount >= 0
         );
-      case 8:
+      case 3:
+        return (
+          Boolean(state.vueltaRapidaId) &&
+          Boolean(state.pilotoDelDiaId) &&
+          Boolean(state.escuderiaId) &&
+          typeof state.safetyCar === "boolean"
+        );
+      case 4:
         if (!activeGp?.isSprint) return true;
         return Boolean(
           state.sprintPole &&
@@ -409,17 +370,22 @@ export const PredictionWizardProvider: React.FC<{
     if (!user || !activeGp || isLockedByTime) return false;
     try {
       setSubmitting(true);
+      setSubmitError(null);
+      const q3Clean = state.q3Grid.filter(Boolean) as string[];
       const payload: RespuestasPrediccion = {
-        q1: state.q1Eliminated,
-        q2: state.q2Eliminated,
-        q3: state.q3Grid.filter(Boolean) as string[],
+        q3: q3Clean,
+        pole: q3Clean[0] || null,
         p1: state.p1,
         p2: state.p2,
         p3: state.p3,
-        dnf: state.dnfCount,
-        escuderia: state.escuderiaId,
-        piloto_del_dia: state.pilotoDelDiaId,
         posicion_colapinto: state.posicionColapinto,
+        dnfCount: state.dnfCount,
+        dnf: state.dnfCount,
+        vuelta_rapida: state.vueltaRapidaId,
+        piloto_del_dia: state.pilotoDelDiaId,
+        escuderia: state.escuderiaId,
+        safetyCar: state.safetyCar,
+        turboField: state.turboField,
       };
 
       if (activeGp.isSprint) {
@@ -431,8 +397,9 @@ export const PredictionWizardProvider: React.FC<{
 
       await guardarPrediccion(user.uid, activeGp.id, payload);
       return true;
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error al guardar predicción del Wizard:", err);
+      setSubmitError(err?.message || "No se pudo guardar tu pronóstico.");
       return false;
     } finally {
       setSubmitting(false);
@@ -449,23 +416,27 @@ export const PredictionWizardProvider: React.FC<{
         state,
         loadingExisting,
         submitting,
+        submitError,
         isLockedByTime,
         minutesUntilLock: diffMinutes,
+        turbosUsedInOtherGps,
+        turbosRemaining,
+        canUseTurbo,
         openWizard,
         closeWizard,
         goToStep,
         nextStep,
         prevStep,
-        toggleQ1Driver,
-        toggleQ2Driver,
         assignQ3Position,
-        autoFillRemainingQ3,
         clearQ3Grid,
         assignRacePodium,
-        setDnfCount,
-        setEscuderiaId,
-        setPilotoDelDiaId,
         setPosicionColapinto,
+        setDnfCount,
+        setVueltaRapidaId,
+        setPilotoDelDiaId,
+        setEscuderiaId,
+        setSafetyCar,
+        toggleTurboField,
         assignSprintField,
         canProceedCurrentStep,
         submitPrediction,
